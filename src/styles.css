@@ -119,8 +119,7 @@ small, .muted { color: var(--muted); }
 .page-heading p { font-size: 13px; line-height: 1.55; }
 .heading-actions { flex-wrap: wrap; }
 .period-picker { display: flex; border: 1px solid var(--border); background: var(--panel); border-radius: 9px; align-items: center; padding: 2px; min-height: 39px; }
-.period-picker label { display: flex; align-items: center; gap: 5px; color: var(--muted); margin: 0 3px; }
-.period-picker input { min-height: 28px; font-weight: 800; padding: 2px 4px; border: 0; border-radius: 4px; background: var(--panel); font-size: 11.5px; width: 125px; }
+.period-picker .period-icon { flex: 0 0 auto; color: var(--muted); margin: 0 4px; }
 .period-picker .icon-button { width: 25px; height: 29px; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 20px; min-width: 0; }
 .panel-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
@@ -253,7 +252,8 @@ td small { display: block; margin-top: 2px; font-size: 9.5px; }
 .notice { border: 1px solid var(--border); background: var(--active); color: var(--green); padding: 10px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 4px; }
 input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width: 0; padding: 6px 8px; color: var(--ink); background: var(--panel); border: 1px solid var(--border); border-radius: 7px; }
 .journal-filters input, .journal-filters select { width: min(100%, 230px); }
-.period-picker input { width: 125px; min-height: 28px; border: 0; }
+.period-picker select { width: 91px; min-height: 28px; border: 0; padding: 2px 3px; font-size: 11.5px; font-weight: 800; }
+.period-picker select:last-of-type { width: 57px; }
 .currency-select select { width: 72px; }
 .account-select select { border: 0; }
 .dialog { width: min(520px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: 0; margin: auto; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 70px #16251b4d; }
@@ -264,7 +264,7 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .wide, .form-actions { grid-column: 1 / -1; }
 .field { display: grid; gap: 5px; min-width: 0; }
-.field > span { font-size: 11px; font-weight: 800; }
+.field > label { font-size: 11px; font-weight: 800; }
 .check-row { display: flex; gap: 8px; align-items: center; font-size: 12px; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; margin-top: 4px; }
 .form-error { width: 100%; margin: 0; color: var(--negative); font-size: 12px; }
@@ -318,6 +318,8 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
   .three-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .health-grid { grid-template-columns: minmax(0, 1fr); }
   .health-row:nth-child(2) { border-top: 1px solid var(--border); padding-top: 9px; }
+  .movement-table th:nth-child(2), .movement-table td:nth-child(2) { display: none; }
+  .movement-name { min-width: 135px; }
   .budget-row { grid-template-columns: minmax(100px, .9fr) minmax(32px, .5fr) auto; gap: 6px; }
   .budget-amounts { min-width: 68px; }
   .summary-banner small { display: none; }

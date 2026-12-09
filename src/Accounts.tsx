@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bell, Building2, CreditCard, Edit3, Landmark, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Bell, CreditCard, Edit3, Landmark, Wallet } from 'lucide-react'
 import { balances, convert, isCash, money, rateFor, today, upcoming } from './finance'
 import type { Account, AccountKind, Currency, Finance, MovementKind } from './model'
 import { Add, Empty, PageHeading, Panel } from './ui'
@@ -52,4 +52,3 @@ export function Accounts({ state, currency, addAccount, editAccount, addMovement
     </Panel>
   </>
 }
-export const InstitutionIcon = Building2

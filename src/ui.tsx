@@ -1,7 +1,7 @@
-import { ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, CreditCard, House, Menu, MoreHorizontal, PiggyBank, Plus, ShoppingBag, Wallet, X } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
-import type { PropsWithChildren, ReactNode, SelectHTMLAttributes } from 'react'
-import { accountFor, addMonths, dayLabel, money, monthOf, monthStart, movementCurrency, today } from './finance'
+import { ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, CreditCard, House, MoreHorizontal, PiggyBank, Plus, ShoppingBag, Wallet, X } from 'lucide-react'
+import { cloneElement, useEffect, useId, useRef } from 'react'
+import type { PropsWithChildren, ReactElement, ReactNode, SelectHTMLAttributes } from 'react'
+import { accountFor, addMonths, dayLabel, money, movementCurrency, today } from './finance'
 import { movementLabels } from './model'
 import type { Currency, Finance, Movement } from './model'
 
@@ -9,11 +9,21 @@ export function PageHeading({ title, subtitle, actions }: { title: string; subti
   return <div className="page-heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="heading-actions">{actions}</div>}</div>
 }
 
+const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+const years = Array.from({ length: 301 }, (_, i) => 1900 + i)
+
 export function PeriodPicker({ value, onChange }: { value: string; onChange: (m: string) => void }) {
-  return <div className="period-picker">
-    <button type="button" className="icon-button" aria-label="Mes anterior" onClick={() => onChange(addMonths(value, -1))}><ChevronLeft size={17} /></button>
-    <label><CalendarDays size={16} /><input aria-label="Mes y año" type="month" min="1900-01" max="2200-12" value={value} onChange={e => e.target.validity.valid && e.target.value && onChange(e.target.value)} /></label>
-    <button type="button" className="icon-button" aria-label="Mes siguiente" onClick={() => onChange(addMonths(value, 1))}><ChevronRight size={17} /></button>
+  const [year, month] = value.split('-')
+  return <div className="period-picker" role="group" aria-label="Mes y año del período">
+    <button type="button" className="icon-button" aria-label="Mes anterior" disabled={value === '1900-01'} onClick={() => onChange(addMonths(value, -1))}><ChevronLeft size={17} /></button>
+    <CalendarDays size={16} className="period-icon" aria-hidden="true" />
+    <select aria-label="Mes" value={month} onChange={e => onChange(`${year}-${e.target.value}`)}>
+      {months.map((name, i) => <option key={name} value={String(i + 1).padStart(2, '0')}>{name}</option>)}
+    </select>
+    <select aria-label="Año" value={year} onChange={e => onChange(`${e.target.value}-${month}`)}>
+      {years.map(yearValue => <option key={yearValue} value={yearValue}>{yearValue}</option>)}
+    </select>
+    <button type="button" className="icon-button" aria-label="Mes siguiente" disabled={value === '2200-12'} onClick={() => onChange(addMonths(value, 1))}><ChevronRight size={17} /></button>
   </div>
 }
 
@@ -35,22 +45,23 @@ export function Tabs<T extends string>({ value, values, set }: { value: T; value
   )}</div>
 }
 
-export function Field({ label, children, wide = false }: PropsWithChildren<{ label: string; wide?: boolean }>) {
-  return <label className={`field ${wide ? 'wide' : ''}`}><span>{label}</span>{children}</label>
+export function Field({ label, children, wide = false }: { label: string; wide?: boolean; children: ReactElement<{ id?: string }> }) {
+  const id = useId()
+  return <div className={`field ${wide ? 'wide' : ''}`}><label htmlFor={id}>{label}</label>{cloneElement(children, { id })}</div>
 }
 
 export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props}>{children}</select>
 }
 
-export function Numeric({ name, value, min = 0, max, step = '0.01', required = false }: {
-  name: string; value?: number; min?: number; max?: number; step?: string; required?: boolean;
+export function Numeric({ id, name, value, min = 0, max, step = '0.01', required = false }: {
+  id?: string; name: string; value?: number; min?: number; max?: number; step?: string; required?: boolean;
 }) {
-  return <input type="number" name={name} min={min} max={max} step={step} defaultValue={value} required={required} inputMode="decimal" />
+  return <input id={id} type="number" name={name} min={min} max={max} step={step} defaultValue={value} required={required} inputMode="decimal" />
 }
 
-export function DateInput({ min, name = 'date', value = today() }: { min?: string; name?: string; value?: string }) {
-  return <input name={name} type="date" min={min} max={today()} required defaultValue={value} />
+export function DateInput({ id, min, name = 'date', value = today() }: { id?: string; min?: string; name?: string; value?: string }) {
+  return <input id={id} name={name} type="date" min={min} max={today()} required defaultValue={value} />
 }
 
 export function Dialog({ title, onClose, children }: PropsWithChildren<{ title: string; onClose: () => void }>) {
@@ -103,6 +114,3 @@ export function MovementList({ movements, state, onView }: { movements: Movement
 }
 
 export const FlowIcon = ({ positive }: { positive: boolean }) => positive ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />
-export const MenuIcon = Menu
-export const currentMonth = () => monthOf(today())
-export const defaultPeriodDate = (month: string) => month === currentMonth() ? today() : month < currentMonth() ? monthStart(month) : today()

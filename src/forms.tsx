@@ -76,7 +76,7 @@ export function MovementForm({ state, config, commit, onClose }: { state: Financ
   const from = accountFor(state, source)
   const to = accountFor(state, destination)
   const hasCategory = categoryType(kind) !== undefined
-  const cat = original?.category ?? rule?.category ?? (kind === 'debt_payment' ? ids.loanPayment : kind === 'loan_receipt' ? ids.loanInterest : undefined)
+  const cat = original?.category ?? rule?.category ?? (kind === 'debt_payment' ? ids.loanPayment : kind === 'loan_receipt' ? ids.loanInterest : kind === 'income' && to?.kind === 'yield' ? ids.yieldInterest : undefined)
   const earliest = [from?.opened, to?.opened, item ? `${item.month}-01` : undefined].filter(Boolean).sort().at(-1)
   const scheduled = item ? inMonth(item.month, item.rule.day) : today()
   const [date, setDate] = useState(original?.date ?? (item && scheduled > today() ? today() : scheduled))
