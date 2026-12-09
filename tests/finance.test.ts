@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createDemo } from '../src/demo.ts'
+import { addMonths, balances, budgetRows, dailyYield, debtTotals, monthOf, plannedItems, results, validateMovement } from '../src/finance.ts'
+import { emptyFinance, ids } from '../src/model.ts'
+import type { Finance, Movement } from '../src/model.ts'
+
+const date = '2026-06-09'
+const createState = (): Finance => ({
+  ...emptyFinance(),
+  accounts: [
+    { id: 'bank', name: 'Banco', kind: 'bank', currency: 'DOP', opened: '2026-05-01', institution: '' },
+    { id: 'card', name: 'Tarjeta', kind: 'card', currency: 'DOP', opened: '2026-05-01', institution: '' },
+    { id: 'yield', name: 'Ahorro', kind: 'yield', currency: 'DOP', opened: '2026-05-01', institution: '', apr: 7.3 },
+    { id: 'debt', name: 'Deuda', kind: 'debt', currency: 'DOP', opened: '2026-05-01', institution: '', apr: 12, term: 12, installment: 10000 },
+    { id: 'loan', name: 'Préstamo', kind: 'loan', currency: 'DOP', opened: '2026-05-01', institution: '', monthlyRate: 2 },
+  ],
+  journal: [
+    { id: 'opening-bank', kind: 'opening', name: 'Saldo inicial', to: 'bank', date: '2026-05-01', amount: 300000 },
+    { id: 'opening-debt', kind: 'opening', name: 'Saldo inicial', to: 'debt', date: '2026-05-01', amount: -120000 },
+    { id: 'opening-loan', kind: 'opening', name: 'Saldo inicial', to: 'loan', date: '2026-05-01', amount: 20000 },
+  ],
+})
+
+function apply(state: Finance, item: Omit<Movement, 'id' | 'date' | 'name'>) {
+  const entry: Movement = { ...item, date, name: 'Operación de prueba', id: String(state.journal.length) }
+  assert.equal(validateMovement(state, entry, date), '')
+  state.journal.push(entry)
+}
+
+test('compra, pago y ahorro registran el gasto una sola vez', () => {
+  const state = createState()
+  apply(state, { kind: 'expense', from: 'card', category: 'expense-8', amount: 5000 })
+  apply(state, { kind: 'card_payment', from: 'bank', to: 'card', amount: 4000 })
+  apply(state, { kind: 'transfer', from: 'bank', to: 'yield', amount: 16000, category: ids.savings })
+  assert.deepEqual(results(state, '2026-06-01', date, 'DOP'), { income: 0, expense: 5000, net: -5000, missingRate: false })
+  assert.equal(balances(state, date).get('card'), -1000)
+  assert.equal(balances(state, date).get('bank'), 280000)
+  assert.equal(budgetRows(state, '2026-06', 'DOP').find(c => c.id === ids.savings)?.actual, 16000)
+})
+
+test('las cuotas y cobros separan el capital de los intereses y cargos', () => {
+  const state = createState()
+  apply(state, { kind: 'debt_payment', from: 'bank', to: 'debt', amount: 11600, principal: 10000, interest: 1200, fees: 400, category: ids.loanPayment })
+  apply(state, { kind: 'loan_receipt', from: 'loan', to: 'bank', amount: 8200, principal: 8000, interest: 200, fees: 0, category: ids.loanInterest })
+  assert.deepEqual(results(state, '2026-06-01', date, 'DOP'), { income: 200, expense: 1600, net: -1400, missingRate: false })
+  assert.equal(balances(state, date).get('loan'), 12000)
+  assert.equal(debtTotals(state, state.accounts[3], date).outstanding, 110000)
+  assert.equal(budgetRows(state, '2026-06', 'DOP').find(c => c.id === ids.loanPayment)?.actual, 11600)
+})
+
+test('interés diario usa el saldo al cierre y proyecta el resto del mes', () => {
+  const state = createState()
+  apply(state, { kind: 'transfer', from: 'bank', to: 'yield', amount: 100000 })
+  const report = dailyYield(state, state.accounts[2], '2026-06', date)
+  assert.equal(report.actual, 20)
+  assert.equal(report.projected, 440)
+  assert.equal(report.rows[9].isProjected, true)
+})
+
+test('una proyección de fin de mes ajusta el día sin tocar el diario', () => {
+  const state = createDemo(date)
+  state.rules.push({ id: 'end', name: 'Cierre', kind: 'expense', from: 'bank', category: 'expense-8', start: monthOf(date), amount: 5000, day: 31 })
+  const future = addMonths(monthOf(date), 8)
+  const before = state.journal.length
+  const item = plannedItems(state, future).find(entry => entry.rule.id === 'end')
+  assert.equal(item?.date, '2027-02-28')
+  assert.equal(item?.occurrence, undefined)
+  assert.equal(state.journal.length, before)
+})

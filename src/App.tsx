@@ -1,0 +1,309 @@
+import { Activity, ArrowLeftRight, BookOpen, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, RefreshCw, Settings, Sun, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { Accounts } from './Accounts'
+import { Budget } from './Budget'
+import { Dashboard } from './Dashboard'
+import { Debts, Portfolio } from './Portfolio'
+import { AccountForm, CategoryForm, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
+import type { Commit, MoveConfig } from './forms'
+import { monthOf, numberText, rateFor, today } from './finance'
+import type { Account, AccountKind, Category, Currency, Finance, Movement, Occurrence, Rule } from './model'
+import { emptyFinance, movementLabels } from './model'
+import { loadCloud, loadDemo, saveCloud, saveDemo, supabase } from './persistence'
+import { Add, Dialog, Field, MovementList, PageHeading, Panel, PeriodPicker, Select, Tabs } from './ui'
+
+const sections = [
+  { id: 'resumen', name: 'Resumen', icon: LayoutDashboard },
+  { id: 'movimientos', name: 'Movimientos', icon: ArrowLeftRight },
+  { id: 'cuentas', name: 'Cuentas y tarjetas', icon: CreditCard },
+  { id: 'presupuesto', name: 'Presupuesto', icon: ListChecks },
+  { id: 'deudas', name: 'Deudas', icon: Landmark },
+  { id: 'inversiones', name: 'Inversiones', icon: ChartNoAxesCombined },
+  { id: 'configuracion', name: 'Configuración', icon: Settings },
+] as const
+type Section = (typeof sections)[number]['id']
+type Modal =
+  | { type: 'move'; config: MoveConfig }
+  | { type: 'show'; movement: Movement }
+  | { type: 'account'; kind: AccountKind; existing?: Account }
+  | { type: 'rule'; existing?: Rule }
+  | { type: 'occurrence'; rule: Rule; month: string; occurrence?: Occurrence }
+  | { type: 'target'; category?: string }
+  | { type: 'category'; existing?: Category }
+  | { type: 'price'; account?: Account }
+  | { type: 'auth' }
+  | { type: 'help' }
+
+function sectionFromHash(): Section {
+  return sections.find(item => location.hash === `#/${item.id}`)?.id ?? 'resumen'
+}
+
+function messageFrom(error: unknown) {
+  return typeof error === 'object' && error && 'message' in error ? String(error.message) : 'Ocurrió un error al guardar los datos.'
+}
+
+function useFinance() {
+  const [demo, setDemo] = useState(loadDemo)
+  const [cloud, setCloud] = useState<Finance>(emptyFinance)
+  const [version, setVersion] = useState(0)
+  const [session, setSession] = useState<Session | null>(null)
+  const [loading, setLoading] = useState(Boolean(supabase))
+  const [cloudError, setCloudError] = useState('')
+  const [refreshIndex, setRefreshIndex] = useState(0)
+  const saving = useRef(false)
+  const activeUser = useRef<string | undefined>(undefined)
+  const user = session?.user.id
+  const refresh = () => setRefreshIndex(i => i + 1)
+  useEffect(() => {
+    if (!supabase) return
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      const id = next?.user.id
+      if (activeUser.current !== id) {
+        activeUser.current = id
+        setCloud(emptyFinance())
+        setVersion(0)
+        setLoading(Boolean(id))
+        setCloudError('')
+      } else if (!id) setLoading(false)
+      setSession(next)
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
+  useEffect(() => {
+    if (!user) return
+    let disposed = false
+    setLoading(true)
+    setCloudError('')
+    loadCloud().then(result => {
+      if (disposed) return
+      setCloud(result.data)
+      setVersion(result.version)
+    }).catch(error => {
+      if (!disposed) setCloudError(messageFrom(error))
+    }).finally(() => {
+      if (!disposed) setLoading(false)
+    })
+    return () => { disposed = true }
+  }, [user, refreshIndex])
+
+  async function store(next: Finance) {
+    if (saving.current) throw new Error('Ya hay un guardado en curso.')
+    saving.current = true
+    try {
+      if (user) {
+        if (loading || cloudError) throw new Error('Actualiza los datos de Supabase antes de guardar.')
+        const newVersion = await saveCloud(next, version)
+        if (activeUser.current !== user) return false
+        setCloud(next)
+        setVersion(newVersion)
+      } else {
+        saveDemo(next)
+        setDemo(next)
+      }
+      return true
+    } finally { saving.current = false }
+  }
+  return { state: session ? cloud : demo, session, loading, cloudError, refresh, store }
+}
+
+export function App() {
+  const { state, session, loading, cloudError, refresh, store } = useFinance()
+  const [section, setSection] = useState<Section>(sectionFromHash)
+  const [month, setMonth] = useState(() => monthOf(today()))
+  const [currency, setCurrency] = useState<Currency>(() => localStorage.getItem('pulso-currency') === 'USD' ? 'USD' : 'DOP')
+  const [dark, setDark] = useState(() => localStorage.getItem('pulso-theme') === 'dark')
+  const [mobile, setMobile] = useState(false)
+  const [modal, setModal] = useState<Modal>()
+  const [toast, setToast] = useState('')
+  useEffect(() => {
+    const handler = () => { setSection(sectionFromHash()); setMobile(false) }
+    window.addEventListener('hashchange', handler)
+    return () => window.removeEventListener('hashchange', handler)
+  }, [])
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    localStorage.setItem('pulso-theme', dark ? 'dark' : 'light')
+  }, [dark])
+  useEffect(() => { localStorage.setItem('pulso-currency', currency) }, [currency])
+  useEffect(() => {
+    if (!toast) return
+    const id = window.setTimeout(() => setToast(''), 3500)
+    return () => window.clearTimeout(id)
+  }, [toast])
+  const go = (next: Section) => { location.hash = `/${next}`; setSection(next); setMobile(false); window.scrollTo(0, 0) }
+  const close = () => setModal(undefined)
+  const commit: Commit = async (next, notice) => {
+    if (!await store(next)) return false
+    setToast(notice)
+    return true
+  }
+  const viewMovement = (movement: Movement) => setModal({ type: 'show', movement })
+  const accountActions = {
+    addAccount: (kind: AccountKind) => setModal({ type: 'account', kind }),
+    editAccount: (existing: Account) => setModal({ type: 'account', kind: existing.kind, existing }),
+    addMovement: (kind?: Movement['kind'], from?: string, to?: string) => setModal({ type: 'move', config: { kind, from, to } }),
+  }
+  const nav = sections.find(item => item.id === section)!
+  const currentRate = rateFor(state, today())
+  return <div className="app">
+    {mobile && <button className="mobile-scrim" type="button" aria-label="Cerrar menú" onClick={() => setMobile(false)} />}
+    <aside className={`sidebar ${mobile ? 'open' : ''}`}>
+      <a className="brand" href="#/resumen" onClick={() => go('resumen')}>
+        <span className="brand-symbol"><Activity size={23} strokeWidth={2.5} /></span><span>Pulso<small>FINANZAS PERSONALES</small></span>
+      </a>
+      <nav className="navigation" aria-label="Navegación principal">
+        <span className="nav-caption">GENERAL</span>
+        {sections.slice(0, 4).map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
+        <span className="nav-caption section-caption">PATRIMONIO</span>
+        {sections.slice(4, 6).map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
+      </nav>
+      <div className="sidebar-bottom">
+        <nav className="navigation" aria-label="Preferencias">
+          <a href="#/configuracion" onClick={() => go('configuracion')} aria-current={section === 'configuracion' ? 'page' : undefined}><Settings size={18} />Configuración</a>
+          <button type="button" onClick={() => setModal({ type: 'help' })}><CircleHelp size={18} />Ayuda</button>
+        </nav>
+        <button className="sidebar-profile" type="button" onClick={() => supabase && !session ? setModal({ type: 'auth' }) : go('configuracion')}>
+          <span className="avatar">{session?.user.email ? session.user.email.slice(0, 2).toUpperCase() : 'PF'}</span>
+          <span><strong>{session?.user.email ?? 'Mi espacio'}</strong><small>{session ? 'Datos en Supabase' : 'Finanzas personales'}</small></span>
+          <ChevronRight size={15} />
+        </button>
+      </div>
+    </aside>
+    <div className="workspace">
+      <header className="topbar">
+        <div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label="Abrir menú" onClick={() => setMobile(true)}><Menu size={21} /></button>
+          <span>Mi espacio</span><ChevronRight size={14} /><strong>{nav.name}</strong>
+        </div>
+        <div className="top-actions">
+          {!session && <span className="badge demo-badge"><FlaskConical size={13} />Demostración</span>}
+          <label className="currency-select"><span className="sr-only">Moneda de visualización</span><Select value={currency} onChange={e => setCurrency(e.target.value as Currency)}><option>DOP</option><option>USD</option></Select></label>
+          <button type="button" className="icon-button theme-toggle" onClick={() => setDark(!dark)} aria-label={dark ? 'Modo claro' : 'Modo oscuro'}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+          <Add onClick={() => accountActions.addMovement()}>Nuevo movimiento</Add>
+        </div>
+      </header>
+      <main className="content">
+        {loading ? <div className="notice">Cargando datos…</div> : cloudError ? <Panel title="No se pudieron cargar tus datos">
+          <p className="muted">{cloudError}</p><button className="button secondary" type="button" onClick={refresh}><RefreshCw size={16} />Actualizar datos</button>
+        </Panel> : <>
+          {section === 'resumen' && <Dashboard state={state} currency={currency} month={month} setMonth={setMonth} openMovements={() => go('movimientos')} viewMovement={viewMovement} />}
+          {section === 'movimientos' && <Journal state={state} month={month} setMonth={setMonth} view={viewMovement} />}
+          {section === 'cuentas' && <Accounts state={state} currency={currency} {...accountActions} />}
+          {section === 'presupuesto' && <Budget state={state} currency={currency} month={month} setMonth={setMonth}
+            newRule={() => setModal({ type: 'rule' })} editRule={existing => setModal({ type: 'rule', existing })}
+            editItem={(rule, occurrence) => setModal({ type: 'occurrence', rule, month, occurrence })}
+            confirm={(rule, occurrence) => setModal({ type: 'move', config: { item: { rule, month, occurrence } } })}
+            target={category => setModal({ type: 'target', category })} />}
+          {section === 'deudas' && <Debts state={state} {...accountActions} viewMovement={viewMovement} />}
+          {section === 'inversiones' && <Portfolio state={state} month={month} setMonth={setMonth} {...accountActions} price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
+          {section === 'configuracion' && <Preferences state={state} session={session} openRate={() => setModal({ type: 'price' })}
+            openCategory={existing => setModal({ type: 'category', existing })} auth={() => setModal({ type: 'auth' })} refresh={refresh} rate={currentRate}
+            notify={setToast} />}
+        </>}
+      </main>
+    </div>
+    {modal?.type === 'move' && <MovementForm state={state} config={modal.config} commit={commit} onClose={close} />}
+    {modal?.type === 'show' && <MovementDetail state={state} movement={modal.movement} onClose={close} />}
+    {modal?.type === 'account' && <AccountForm state={state} kind={modal.kind} existing={modal.existing} commit={commit} onClose={close} />}
+    {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} commit={commit} onClose={close} />}
+    {modal?.type === 'occurrence' && <OccurrenceForm state={state} month={modal.month} rule={modal.rule} occurrence={modal.occurrence} commit={commit} onClose={close} />}
+    {modal?.type === 'target' && <TargetForm state={state} month={month} currency={currency} category={modal.category} commit={commit} onClose={close} />}
+    {modal?.type === 'category' && <CategoryForm state={state} existing={modal.existing} commit={commit} onClose={close} />}
+    {modal?.type === 'price' && <PriceForm state={state} account={modal.account} commit={commit} onClose={close} />}
+    {modal?.type === 'auth' && <AuthDialog onClose={close} />}
+    {modal?.type === 'help' && <Dialog title="Cómo se registran tus operaciones" onClose={close}><div className="help-content">
+      <p><BookOpen size={17} /> Usa <b>Nuevo movimiento</b> para registrar ingresos, gastos, transferencias y pagos.</p>
+      <p>Una compra con tarjeta cuenta como gasto. Su pago reduce el efectivo y el saldo de la tarjeta.</p>
+      <p>El aporte a ahorro es una transferencia. En una cuota de deuda, los intereses y cargos forman el gasto.</p>
+      <p>Registra tipos de cambio en Configuración y precios de mercado en Inversiones.</p>
+    </div></Dialog>}
+    {toast && <div className="toast" role="status"><span>{toast}</span><button type="button" className="icon-button" onClick={() => setToast('')} aria-label="Cerrar aviso"><X size={16} /></button></div>}
+  </div>
+}
+
+function Journal({ state, month, setMonth, view }: { state: Finance; month: string; setMonth: (m: string) => void; view: (m: Movement) => void }) {
+  const [filter, setFilter] = useState('')
+  const [query, setQuery] = useState('')
+  const normalized = query.trim().toLocaleLowerCase('es')
+  const entries = state.journal.filter(m => monthOf(m.date) === month && (!filter || m.kind === filter)
+    && (!normalized || m.name.toLocaleLowerCase('es').includes(normalized))).sort((a, b) => b.date.localeCompare(a.date))
+  return <>
+    <PageHeading title="Movimientos" subtitle="Consulta las operaciones registradas y el detalle de cada importe." actions={<PeriodPicker value={month} onChange={setMonth} />} />
+    <Panel title="Diario de operaciones">
+      <div className="journal-filters"><input value={query} placeholder="Buscar por concepto" aria-label="Buscar por concepto" onChange={e => setQuery(e.target.value)} />
+        <Select value={filter} onChange={e => setFilter(e.target.value)} aria-label="Filtrar por tipo de movimiento"><option value="">Todos los tipos</option>
+          {Object.entries(movementLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </Select></div>
+      <MovementList movements={entries} state={state} onView={view} />
+    </Panel>
+  </>
+}
+
+function Preferences({ session, state, openRate, openCategory, auth, refresh, rate, notify }: {
+  session: Session | null; state: Finance; openRate: () => void; openCategory: (c?: Category) => void; auth: () => void;
+  refresh: () => void; rate?: number; notify: (message: string) => void;
+}) {
+  const [tab, setTab] = useState<'expense' | 'income'>('expense')
+  return <>
+    <PageHeading title="Configuración" subtitle="Administra categorías, moneda y acceso a tus datos." />
+    <div className="preferences-grid">
+      <Panel title="Tipo de cambio" subtitle="Conversión entre pesos dominicanos y dólares." className="settings-panel">
+        <strong>{rate ? `RD$${numberText(rate, 4)} / US$1` : 'Sin tasa registrada'}</strong>
+        <button className="button secondary" type="button" onClick={openRate}>Registrar tasa</button>
+      </Panel>
+      <Panel title="Acceso a tus datos" subtitle={session?.user.email ?? (supabase ? 'Inicia sesión para guardar tus datos de forma privada en Supabase.' : 'La demostración se guarda en este navegador.')} className="settings-panel">
+        {session ? <div className="heading-actions">
+          <button className="button secondary" type="button" onClick={refresh}><RefreshCw size={16} />Actualizar datos</button>
+          <button className="button secondary" type="button" onClick={async () => {
+            const result = await supabase?.auth.signOut()
+            if (result?.error) notify(messageFrom(result.error))
+          }}><LogOut size={16} />Cerrar sesión</button>
+        </div> : supabase && <button className="button primary" type="button" onClick={auth}><LogIn size={16} />Iniciar sesión</button>}
+      </Panel>
+    </div>
+    <Panel title="Categorías" subtitle="Las categorías inactivas conservan su historial." action={<Add secondary onClick={() => openCategory()}>Nueva categoría</Add>}>
+      <div className="category-toolbar"><Tabs value={tab} values={[[ 'expense', 'Gastos'], ['income', 'Ingresos']]} set={setTab} /></div>
+      <div className="rule-list">{state.categories.filter(c => c.kind === tab).map(c => <div className="rule-row" key={c.id}>
+        <div><strong>{c.name}</strong> <span className={`badge ${c.active ? 'green' : ''}`}>{c.active ? 'Activa' : 'Inactiva'}</span></div>
+        <button type="button" className="text-button" onClick={() => openCategory(c)}>Editar</button>
+      </div>)}</div>
+    </Panel>
+  </>
+}
+
+function AuthDialog({ onClose }: { onClose: () => void }) {
+  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  async function auth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || busy) return
+    const form = new FormData(event.currentTarget)
+    const email = String(form.get('email')).trim()
+    const password = String(form.get('password'))
+    setError('')
+    setNotice('')
+    setBusy(true)
+    try {
+      const result = mode === 'login' ? await supabase.auth.signInWithPassword({ email, password })
+        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })
+      if (result.error) {
+        const known: Record<string, string> = { invalid_credentials: 'El correo o la contraseña son incorrectos.', email_not_confirmed: 'Confirma el correo antes de iniciar sesión.',
+          over_email_send_rate_limit: 'Se alcanzó el límite de correos. Intenta más tarde.', signup_disabled: 'El registro de cuentas está desactivado en Supabase.',
+          weak_password: 'Usa una contraseña más larga o compleja.' }
+        setError(known[result.error.code ?? ''] ?? 'Supabase no pudo completar la solicitud. Revisa el correo, la contraseña y la configuración del proyecto.')
+      } else if (result.data.session) onClose()
+      else setNotice('Revisa tu correo y abre el enlace de confirmación para activar tu cuenta.')
+    } catch (err) { setError(messageFrom(err)) } finally { setBusy(false) }
+  }
+  return <Dialog title="Tu espacio privado" onClose={onClose}><form className="form-grid" onSubmit={auth}>
+    <div className="wide"><Tabs value={mode} values={[[ 'login', 'Iniciar sesión'], ['signup', 'Crear cuenta']]} set={next => { setMode(next); setError(''); setNotice('') }} /></div>
+    <Field label="Correo electrónico" wide><input type="email" name="email" autoComplete="email" required /></Field>
+    <Field label="Contraseña" wide><input type="password" name="password" minLength={mode === 'signup' ? 8 : 1} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required /></Field>
+    {error && <p className="form-error wide" role="alert">{error}</p>}
+    {notice && <p className="notice wide" role="status">{notice}</p>}
+    <button className="button primary wide" type="submit" disabled={busy}><CircleUserRound size={17} />{busy ? 'Conectando…' : mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</button>
+  </form></Dialog>
+}

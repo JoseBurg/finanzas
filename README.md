@@ -1,0 +1,42 @@
+# Pulso Financiero
+
+Aplicación de finanzas personales en español con React, TypeScript, Tailwind, Recharts y Supabase. La demostración tiene datos ficticios y conserva los cambios en el navegador. Al iniciar sesión se abre un espacio de datos privado.
+
+## Desarrollo
+
+Usa Node.js 24.
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run build
+```
+
+## GitHub Pages y Supabase
+
+La configuración de producción de este repositorio incluye la URL de Supabase y su clave publicable en `.env.production`. Para usar otro proyecto, crea `.env.local` con los campos de `.env.example`. En GitHub Actions puedes definir las variables de repositorio `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` para sustituirlas. La interfaz utiliza una clave publicable o `anon`. Las credenciales de administración se usan únicamente en el panel de Supabase.
+
+1. Ejecuta `supabase/migrations/202612090001_pulso.sql` una vez en el SQL Editor del proyecto de Supabase.
+2. En **Authentication → URL Configuration**, guarda la URL final de GitHub Pages con su ruta y barra final como **Site URL**.
+3. En GitHub, selecciona **Settings → Pages → GitHub Actions** y ejecuta **Publicar en GitHub Pages**. El archivo de Vite usa rutas relativas y la app navega con enlaces con hash para que funcione en `/finanzas/`.
+4. Abre la aplicación y entra a **Configuración → Iniciar sesión**. Si las confirmaciones de correo están habilitadas, el alta requiere abrir el enlace que envía Supabase. La disponibilidad de correos depende de la configuración de SMTP del proyecto.
+
+Las tablas `pulso_*` usan RLS y claves foráneas por titular. `pulso_save` comprueba la versión de los datos y guarda en una transacción. Cada usuario empieza con las categorías iniciales.
+
+## Criterios de cálculo
+
+| Operación | Saldos | Estado de resultados |
+| --- | --- | --- |
+| Compra con tarjeta | Aumenta el saldo utilizado. | Reconoce el gasto. |
+| Pago de tarjeta | Reduce el balance utilizado y el efectivo. | Sin efecto. |
+| Transferencia a ahorro | Baja la cuenta origen y sube la de destino. | Sin efecto. |
+| Cuota de deuda | Reduce el efectivo por la cuota y el pasivo por el capital. | Interés y cargos pagados. |
+| Cobro de préstamo a terceros | Aumenta el efectivo y reduce la cuenta por cobrar por el capital devuelto. | Interés cobrado. |
+| Variación de precio | Actualiza la valoración de la posición. | Sin efecto hasta su realización. |
+
+- Los movimientos guardan importes en centavos en sus monedas originales. El patrimonio usa el tipo de cambio de la fecha consultada y el resultado conserva la tasa registrada por operación. Las compras y cobros en USD requieren una tasa para la fecha.
+- La liquidez corriente usa los saldos de tarjeta y el capital proyectado de las deudas a 12 meses. La cobertura de gastos usa hasta tres meses cerrados. Los cocientes sin denominador se muestran con un guion.
+- Las partidas fijas se generan al consultar el mes. Cada combinación regla-mes admite una única confirmación. La comparación de presupuesto incluye las cuotas completas y las asignaciones a ahorro. Esos importes tienen el efecto contable indicado arriba.
+- Los intereses históricos de deuda se estiman sobre el saldo diario con base de 365 días. La tabla de amortización usa tasa anual dividida entre 12 y ajusta el capital restante en la última cuota.
+- El ahorro de alto rendimiento usa el saldo de cierre diario. La proyección conserva el saldo vigente para los días restantes. El precio de mercado, la tasa de cambio y el interés efectivamente acreditado se registran manualmente.
