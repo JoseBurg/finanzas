@@ -1,9 +1,11 @@
-import { Activity, ArrowLeftRight, BookOpen, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, RefreshCw, Settings, Sun, X } from 'lucide-react'
+import { Activity, ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, RefreshCw, Settings, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Accounts } from './Accounts'
 import { Budget } from './Budget'
+import { Calendar } from './Calendar'
+import type { CalendarItem } from './schedule'
 import { Dashboard } from './Dashboard'
 import { Debts, Portfolio } from './Portfolio'
 import { AccountForm, CategoryForm, DeleteDialog, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
@@ -20,6 +22,7 @@ const sections = [
   { id: 'movimientos', name: 'Movimientos', icon: ArrowLeftRight },
   { id: 'cuentas', name: 'Cuentas y tarjetas', icon: CreditCard },
   { id: 'presupuesto', name: 'Presupuesto', icon: ListChecks },
+  { id: 'calendario', name: 'Calendario', icon: CalendarDays },
   { id: 'deudas', name: 'Deudas', icon: Landmark },
   { id: 'inversiones', name: 'Inversiones', icon: ChartNoAxesCombined },
   { id: 'configuracion', name: 'Configuración', icon: Settings },
@@ -160,6 +163,22 @@ export function App() {
     const item = occurrence && rule ? { occurrence, rule, month: occurrence.month } : undefined
     setModal({ type: 'move', config: { existing: movement, item } })
   }
+  const openCalendarItem = (item: CalendarItem) => {
+    const source = item.source
+    if (source.type === 'rule') {
+      const movement = state.journal.find(row => row.id === source.occurrence?.movement)
+      if (movement) viewMovement(movement)
+      else if (item.status === 'skipped' || source.month > monthOf(today())) go('presupuesto')
+      else setModal({ type: 'move', config: { item: source } })
+      return
+    }
+    const prefills = {
+      card: { kind: 'card_payment', to: source.account.id },
+      debt: { kind: 'debt_payment', to: source.account.id },
+      loan: { kind: 'loan_receipt', from: source.account.id },
+    } as const
+    setModal({ type: 'move', config: { ...prefills[source.type], suggestedName: item.name, suggestedAmount: item.amount } })
+  }
   const openProfile = () => {
     setMobile(false)
     if (supabase) setModal({ type: session ? 'profile' : 'auth' })
@@ -175,9 +194,9 @@ export function App() {
       </a>
       <nav className="navigation" aria-label="Navegación principal">
         <span className="nav-caption">GENERAL</span>
-        {sections.slice(0, 4).map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
+        {sections.slice(0, 5).map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
         <span className="nav-caption section-caption">PATRIMONIO</span>
-        {sections.slice(4, 6).map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
+        {sections.slice(5, 7).map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
       </nav>
       <div className="sidebar-bottom">
         <nav className="navigation" aria-label="Preferencias">
@@ -207,7 +226,7 @@ export function App() {
         {loading ? <div className="notice">Cargando datos…</div> : cloudError ? <Panel title="No se pudieron cargar tus datos">
           <p className="muted">{cloudError}</p><button className="button secondary" type="button" onClick={refresh}><RefreshCw size={16} />Actualizar datos</button>
         </Panel> : <>
-          {section === 'resumen' && <Dashboard state={state} currency={currency} month={month} setMonth={setMonth} openMovements={() => go('movimientos')} viewMovement={viewMovement} />}
+          {section === 'resumen' && <Dashboard state={state} currency={currency} month={month} setMonth={setMonth} openMovements={() => go('movimientos')} openCalendar={() => go('calendario')} viewMovement={viewMovement} />}
           {section === 'movimientos' && <Journal state={state} month={month} setMonth={setMonth} view={viewMovement} />}
           {section === 'cuentas' && <Accounts state={state} currency={currency} {...accountActions} />}
           {section === 'presupuesto' && <Budget state={state} currency={currency} month={month} setMonth={setMonth}
@@ -215,6 +234,8 @@ export function App() {
             editItem={(rule, occurrence) => setModal({ type: 'occurrence', rule, month, occurrence })}
             confirm={(rule, occurrence) => setModal({ type: 'move', config: { item: { rule, month, occurrence } } })}
             target={category => setModal({ type: 'target', category })} />}
+          {section === 'calendario' && <Calendar state={state} month={month} setMonth={setMonth}
+            onNewRule={() => setModal({ type: 'rule' })} onOpen={openCalendarItem} />}
           {section === 'deudas' && <Debts state={state} {...accountActions} viewMovement={viewMovement} />}
           {section === 'inversiones' && <Portfolio state={state} currency={currency} month={month} setMonth={setMonth} {...accountActions} price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
           {section === 'configuracion' && <Preferences state={state} openRate={() => setModal({ type: 'price' })}

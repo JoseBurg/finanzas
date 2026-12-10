@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { emptyFinance, ids } from '../src/model.ts'
+import { calendarDays, calendarItems, calendarUrgency } from '../src/schedule.ts'
+
+test('el calendario comienza en lunes y conserva el 29 de febrero', () => {
+  const days = calendarDays('2028-02')
+  assert.equal(days[0], '2028-01-31')
+  assert.ok(days.includes('2028-02-29'))
+  assert.equal(days.at(-1), '2028-03-05')
+  assert.equal(days.length % 7, 0)
+})
+
+test('el semáforo separa la urgencia de la confirmación y aplica los límites de días', () => {
+  const state = emptyFinance()
+  state.rules = [
+    { id: 'income', name: 'Nómina', kind: 'income', amount: 51100, day: 6, start: '2026-12' },
+    { id: 'bill', name: 'Servicio', kind: 'expense', amount: 12700, day: 13, start: '2026-12' },
+    { id: 'saved', name: 'Ahorro', kind: 'transfer', amount: 2000, day: 17, start: '2026-12' },
+  ]
+  const [income, bill, saving] = calendarItems(state, '2026-12', '2026-12-10')
+  assert.equal(income.flow, 'income')
+  assert.equal(bill.flow, 'payment')
+  assert.equal(saving.flow, 'transfer')
+  assert.equal(calendarUrgency(income, '2026-12-10'), 'urgent')
+  assert.equal(calendarUrgency(bill, '2026-12-10'), 'urgent')
+  assert.equal(calendarUrgency(bill, '2026-12-09'), 'soon')
+  assert.equal(calendarUrgency(saving, '2026-12-10'), 'soon')
+  assert.equal(calendarUrgency(saving, '2026-12-09'), 'later')
+  state.journal = [{ id: 'paid', date: '2026-12-10', kind: 'expense', name: 'Servicio', amount: 11100 }]
+  state.occurrences = [
+    { rule: 'bill', month: '2026-12', amount: 12700, movement: 'paid' },
+    { rule: 'saved', month: '2026-12', amount: 2000, skipped: true },
+  ]
+  const [, paid, skipped] = calendarItems(state, '2026-12', '2026-12-10')
+  assert.equal(paid.amount, 11100)
+  assert.equal(paid.status, 'done')
+  assert.equal(skipped.status, 'skipped')
+  assert.equal(calendarUrgency(paid, '2026-12-10'), undefined)
+  assert.equal(calendarUrgency(skipped, '2026-12-10'), undefined)
+})
+
+test('los cortes asignan los pagos al saldo más antiguo y no duplican cargos en otros meses', () => {
+  const state = emptyFinance()
+  state.accounts = [{ id: 'card', kind: 'card', name: 'Visa USD', currency: 'USD', opened: '2026-01-01', institution: '', cut: 25, due: 10 }]
+  state.journal = [
+    { id: 'january', date: '2026-01-13', kind: 'expense', name: 'Compra enero', from: 'card', amount: 20000 },
+    { id: 'early', date: '2026-02-01', kind: 'card_payment', name: 'Pago parcial', to: 'card', amount: 600000, received: 10000 },
+    { id: 'february', date: '2026-02-15', kind: 'expense', name: 'Compra febrero', from: 'card', amount: 30000 },
+    { id: 'later', date: '2026-02-26', kind: 'card_payment', name: 'Pago posterior', to: 'card', amount: 15000 },
+    { id: 'new', date: '2026-02-28', kind: 'expense', name: 'Compra nuevo ciclo', from: 'card', amount: 7000 },
+  ]
+  const now = '2026-03-03'
+  const [february] = calendarItems(state, '2026-02', now)
+  const [march] = calendarItems(state, '2026-03', now)
+  const [april] = calendarItems(state, '2026-04', now)
+  assert.equal(february.date, '2026-02-10')
+  assert.equal(february.status, 'done')
+  assert.equal(march.amount, 25000)
+  assert.equal(march.currency, 'USD')
+  assert.equal(april.amount, 7000)
+  assert.equal(calendarItems(state, '2026-05', now).length, 0)
+})
+
+test('una regla de cuota reemplaza la proyección y el préstamo muestra solo el interés pendiente', () => {
+  const state = emptyFinance()
+  state.accounts = [
+    { id: 'debt', name: 'Deuda', kind: 'debt', currency: 'DOP', institution: '', opened: '2026-11-04', installment: 20000, term: 6 },
+    { id: 'loan', name: 'Préstamo', kind: 'loan', currency: 'DOP', institution: '', opened: '2026-11-04', due: 14, monthlyRate: 2 },
+  ]
+  state.journal = [
+    { id: 'debt', date: '2026-11-04', kind: 'opening', name: 'Deuda', to: 'debt', amount: -120000 },
+    { id: 'loan', date: '2026-11-04', kind: 'opening', name: 'Préstamo', to: 'loan', amount: 100000 },
+    { id: 'receipt', date: '2026-12-09', kind: 'loan_receipt', name: 'Abono', from: 'loan', amount: 1200, interest: 700, principal: 500 },
+  ]
+  const now = '2026-12-10'
+  const [debt, loan] = calendarItems(state, '2026-12', now)
+  assert.equal(debt.source.type, 'debt')
+  assert.equal(debt.date, '2026-12-04')
+  assert.equal(loan.amount, 1290)
+  assert.equal(loan.flow, 'income')
+  state.rules = [{ id: 'planned', name: 'Cuota programada', kind: 'debt_payment', to: 'debt', category: ids.loanPayment, amount: 21000, day: 5, start: '2026-12' }]
+  const scheduled = calendarItems(state, '2026-12', now).filter(item => item.flow === 'payment')
+  assert.equal(scheduled.length, 1)
+  assert.equal(scheduled[0].source.type, 'rule')
+  assert.equal(scheduled[0].amount, 21000)
+})

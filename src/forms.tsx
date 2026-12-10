@@ -22,6 +22,8 @@ interface MoveConfig {
   from?: string
   to?: string
   existing?: Movement
+  suggestedName?: string
+  suggestedAmount?: number
   item?: { rule: Rule; month: string; occurrence?: Occurrence }
 }
 
@@ -87,7 +89,8 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
   const [date, setDate] = useState(original?.date ?? (item && scheduled > today() ? today() : scheduled))
   const crossCurrency = !!from && !!to && from.currency !== to.currency
   const native = (kind === 'loan_receipt' ? to : from ?? to)?.currency ?? 'DOP'
-  const planned = rule ? item?.occurrence?.amount ?? rule.amount : undefined
+  const suggestion = kind === config.kind ? config.suggestedAmount : undefined
+  const planned = rule ? item?.occurrence?.amount ?? rule.amount : suggestion
   const suggestedInterest = kind === 'debt_payment' && to && planned
     ? Math.min(planned, Math.round(Math.max(0, -(balances(state, date).get(to.id) ?? 0)) * (to.apr ?? 0) / 1200)) : undefined
   const [draftId] = useState(uid)
@@ -123,7 +126,7 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
       {!rule && <Field label="Tipo de movimiento" wide><Select value={kind} disabled={!!original} onChange={e => {
         setKind(e.target.value as MovementKind); setSource(''); setDestination(''); setError('')
       }}>{entering.map(k => <option key={k} value={k}>{movementLabels[k]}</option>)}</Select></Field>}
-      <Field label="Concepto" wide><input name="name" required maxLength={100} defaultValue={original?.name ?? rule?.name} placeholder="Ej. Compra semanal" /></Field>
+      <Field label="Concepto" wide><input name="name" required maxLength={100} defaultValue={original?.name ?? rule?.name ?? config.suggestedName} placeholder="Ej. Compra semanal" /></Field>
       {kind !== 'income' && <Field label="Cuenta de origen"><Select required value={source} onChange={e => { setSource(e.target.value); if (destination && !destinations(state, kind, accountFor(state, e.target.value)).some(a => a.id === destination)) setDestination('') }}>
         <AccountOptions accounts={sources(state, kind)} />
       </Select></Field>}
@@ -136,11 +139,11 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
       <Field label="Fecha"><input required type="date" value={date} min={earliest} max={item && monthEnd(item.month) < today() ? monthEnd(item.month) : today()} onChange={e => setDate(e.target.value)} /></Field>
       {groupedPayment(kind) ? <>
         <Field label={`${kind === 'loan_receipt' ? 'Capital devuelto' : 'Abono a capital'} (${native})`}><Numeric name="principal" value={original ? (original.principal ?? 0) / 100 : planned && suggestedInterest !== undefined ? (planned - suggestedInterest) / 100 : 0} required /></Field>
-        <Field label={`Interés ${kind === 'loan_receipt' ? 'cobrado' : 'pagado'} (${native})`}><Numeric name="interest" value={original ? (original.interest ?? 0) / 100 : (suggestedInterest ?? 0) / 100} required /></Field>
+        <Field label={`Interés ${kind === 'loan_receipt' ? 'cobrado' : 'pagado'} (${native})`}><Numeric name="interest" value={original ? (original.interest ?? 0) / 100 : (kind === 'loan_receipt' ? planned ?? 0 : suggestedInterest ?? 0) / 100} required /></Field>
         {kind === 'debt_payment' && <Field label={`Otros cargos (${native})`}><Numeric name="fees" value={(original?.fees ?? 0) / 100} required /></Field>}
         <p className="form-tip wide">El importe total se calcula a partir del desglose.</p>
-      </> : <Field label={`Importe (${native})`}><Numeric name="amount" min={0.01} value={original ? original.amount / 100 : planned ? planned / 100 : undefined} required /></Field>}
-      {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric name="received" min={0.01} value={original?.received ? original.received / 100 : undefined} required /></Field>}
+      </> : <Field label={`Importe (${native})`}><Numeric key={kind === 'card_payment' && !original && suggestion ? native : kind} name="amount" min={0.01} value={original ? original.amount / 100 : planned && (kind !== 'card_payment' || !!rule || !crossCurrency) ? planned / 100 : undefined} required /></Field>}
+      {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric name="received" min={0.01} value={original?.received ? original.received / 100 : suggestion && kind === 'card_payment' ? suggestion / 100 : undefined} required /></Field>}
       {!state.accounts.length && <p className="form-tip wide">Crea una cuenta en Cuentas y tarjetas antes de registrar movimientos.</p>}
       <FormActions error={error} busy={busy} button={item && !original ? 'Confirmar partida' : 'Guardar movimiento'} onClose={onClose} onDelete={original ? () => onDelete({ type: 'movement', movement: original }) : undefined} />
     </form>

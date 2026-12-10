@@ -44,3 +44,5 @@ Las tablas `pulso_*` usan RLS y claves foráneas por titular. `pulso_save` compr
 - El resumen de **Inversiones y patrimonio** consolida las posiciones financieras y los bienes en la moneda elegida. Los vehículos, viviendas y otros activos también se incluyen en el patrimonio neto.
 - **Editar** permite corregir los registros o eliminarlos. Eliminar una cuenta, deuda o préstamo quita también sus movimientos, reglas vinculadas y valoraciones. La confirmación muestra el alcance y la validación evita que otros saldos queden inconsistentes.
 - Eliminar una regla conserva los movimientos confirmados. Eliminar un movimiento confirmado libera su partida para volver a registrarla.
+
+- **Calendario** separa pagos y gastos, ingresos y transferencias. Las partidas fijas confirmadas se consultan en su fecha programada y quedan fuera del semáforo. Para tarjetas, el calendario estima el saldo por corte con los movimientos registrados y aplica los pagos a los cortes más antiguos. Las cuotas sin partida fija y los intereses por cobrar son proyecciones.

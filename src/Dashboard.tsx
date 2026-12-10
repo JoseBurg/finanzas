@@ -1,4 +1,4 @@
-import { Activity, ArrowDownLeft, ArrowRight, ArrowUpRight, ChartNoAxesCombined, CircleDollarSign, Scale, ShieldCheck, Wallet } from 'lucide-react'
+import { Activity, ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, CircleDollarSign, Scale, ShieldCheck, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { addMonths, money, monthEnd, monthLabel, monthStart, monthlyAverage, numberText, results, today, worth } from './finance'
@@ -11,6 +11,7 @@ export interface DashboardProps {
   month: string
   setMonth: (month: string) => void
   openMovements: () => void
+  openCalendar: () => void
   viewMovement: (movement: Movement) => void
 }
 
@@ -21,7 +22,7 @@ function compactMoney(value: number, currency: Currency) {
   return Math.abs(val) >= 1000 ? `${numberText(val / 1000, 1)} mil` : money(value, currency)
 }
 
-export function Dashboard({ state, currency, month, setMonth, openMovements, viewMovement }: DashboardProps) {
+export function Dashboard({ state, currency, month, setMonth, openMovements, openCalendar, viewMovement }: DashboardProps) {
   const [period, setPeriod] = useState<'month' | 'year'>('month')
   const now = today()
   const cutoff = monthEnd(month) < now ? monthEnd(month) : now
@@ -55,7 +56,7 @@ export function Dashboard({ state, currency, month, setMonth, openMovements, vie
   ]
 
   return <>
-    <PageHeading title="Resumen financiero" subtitle="Una vista clara de tu dinero y de cómo se mueve." actions={<PeriodPicker value={month} onChange={setMonth} />} />
+    <PageHeading title="Resumen financiero" subtitle="Una vista clara de tu dinero y de cómo se mueve." actions={<><button className="button secondary" type="button" onClick={openCalendar}><CalendarDays size={16} />Calendario</button><PeriodPicker value={month} onChange={setMonth} /></>} />
     {(snapshot.missingRate || current.missingRate) && <div className="notice">La vista consolidada omite saldos o movimientos que no tienen una tasa USD/DOP para la fecha correspondiente.</div>}
     <div className="dashboard-metrics">
       <div className="metric worth-card">
