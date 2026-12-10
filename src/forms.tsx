@@ -1,13 +1,16 @@
-import { ArrowRightLeft } from 'lucide-react'
+import { ArrowRightLeft, Edit3, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, money, monthEnd, monthOf, rateFor, today, validateMovement } from './finance'
+import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthOf, numberText, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
 import { accountLabels, ids, movementLabels } from './model'
-import type { Account, AccountKind, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
+import type { Account, AccountKind, AssetClass, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
+import { removeRecord } from './records'
+import type { DeleteTarget } from './records'
 import { DateInput, Dialog, Field, Numeric, Select } from './ui'
 
 export type Commit = (next: Finance, message: string) => Promise<boolean>
 type Close = () => void
+type Delete = (target: DeleteTarget) => void
 const uid = () => crypto.randomUUID()
 const value = (data: FormData, key: string) => String(data.get(key) ?? '').trim()
 const optional = (data: FormData, key: string) => value(data, key) || undefined
@@ -18,6 +21,7 @@ interface MoveConfig {
   kind?: MovementKind
   from?: string
   to?: string
+  existing?: Movement
   item?: { rule: Rule; month: string; occurrence?: Occurrence }
 }
 
@@ -50,9 +54,10 @@ function useSave(commit: Commit, onClose: Close) {
   return { error, setError, busy, save }
 }
 
-function FormActions({ error, busy, button = 'Guardar', onClose }: { error: string; busy: boolean; button?: string; onClose: Close }) {
+function FormActions({ error, busy, button = 'Guardar', onClose, onDelete }: { error: string; busy: boolean; button?: string; onClose: Close; onDelete?: Close }) {
   return <div className="form-actions">
     {error && <p className="form-error" role="alert">{error}</p>}
+    {onDelete && <button type="button" className="button danger delete-action" onClick={onDelete} disabled={busy}><Trash2 size={15} />Eliminar</button>}
     <button type="button" className="button secondary" onClick={onClose}>Cancelar</button>
     <button type="submit" className="button primary" disabled={busy}>{busy ? 'Guardando…' : button}</button>
   </div>
@@ -66,11 +71,11 @@ function CategoryOptions({ categories, optional: canSkip }: { categories: Catego
   return <><option value="">{canSkip ? 'Sin categoría' : 'Selecciona una categoría'}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</>
 }
 
-export function MovementForm({ state, config, commit, onClose }: { state: Finance; config: MoveConfig; commit: Commit; onClose: Close }) {
+export function MovementForm({ state, config, commit, onClose, onDelete }: { state: Finance; config: MoveConfig; commit: Commit; onClose: Close; onDelete: Delete }) {
   const item = config.item
-  const original = state.journal.find(m => m.id === item?.occurrence?.movement)
+  const original = config.existing ?? state.journal.find(m => m.id === item?.occurrence?.movement)
   const rule = item?.rule
-  const [kind, setKind] = useState<MovementKind>(config.kind ?? rule?.kind ?? 'expense')
+  const [kind, setKind] = useState<MovementKind>(original?.kind ?? config.kind ?? rule?.kind ?? 'expense')
   const [source, setSource] = useState(original?.from ?? rule?.from ?? config.from ?? '')
   const [destination, setDestination] = useState(original?.to ?? rule?.to ?? config.to ?? '')
   const from = accountFor(state, source)
@@ -101,7 +106,7 @@ export function MovementForm({ state, config, commit, onClose }: { state: Financ
       amount: groupedPayment(kind) ? principal + interest + fees : amount(values.get('amount')),
       ...(groupedPayment(kind) ? { principal, interest, fees } : {}),
       ...(crossCurrency ? { received: amount(values.get('received')) } : {}),
-      fx: rateFor(state, date),
+      fx: (original?.date === date ? original.fx : undefined) ?? rateFor(state, date),
     }
     if (item && monthOf(date) !== item.month) return setError('La confirmación debe tener una fecha dentro del mes de la partida.')
     const invalid = validateMovement(state, entry)
@@ -111,15 +116,15 @@ export function MovementForm({ state, config, commit, onClose }: { state: Financ
       const occurrence: Occurrence = { month: item.month, rule: rule.id, movement: entry.id, amount: item.occurrence?.amount ?? rule.amount }
       next.occurrences = replace(state.occurrences, occurrence, row => row.rule === rule.id && row.month === item.month)
     }
-    void save(next, original ? 'Importe real actualizado.' : 'Movimiento registrado.')
+    void save(next, original ? 'Movimiento actualizado.' : 'Movimiento registrado.')
   }
-  return <Dialog onClose={onClose} title={original ? 'Editar importe real' : item ? 'Confirmar partida fija' : 'Nuevo movimiento'}>
+  return <Dialog onClose={onClose} title={original ? 'Editar movimiento' : item ? 'Confirmar partida fija' : 'Nuevo movimiento'}>
     <form className="form-grid" onSubmit={submit}>
-      {!rule && <Field label="Tipo de movimiento" wide><Select value={kind} onChange={e => {
+      {!rule && <Field label="Tipo de movimiento" wide><Select value={kind} disabled={!!original} onChange={e => {
         setKind(e.target.value as MovementKind); setSource(''); setDestination(''); setError('')
       }}>{entering.map(k => <option key={k} value={k}>{movementLabels[k]}</option>)}</Select></Field>}
       <Field label="Concepto" wide><input name="name" required maxLength={100} defaultValue={original?.name ?? rule?.name} placeholder="Ej. Compra semanal" /></Field>
-      {kind !== 'income' && <Field label="Cuenta de origen"><Select required value={source} onChange={e => { setSource(e.target.value); if (destination === e.target.value) setDestination('') }}>
+      {kind !== 'income' && <Field label="Cuenta de origen"><Select required value={source} onChange={e => { setSource(e.target.value); if (destination && !destinations(state, kind, accountFor(state, e.target.value)).some(a => a.id === destination)) setDestination('') }}>
         <AccountOptions accounts={sources(state, kind)} />
       </Select></Field>}
       {kind !== 'expense' && <Field label="Cuenta de destino"><Select required value={destination} onChange={e => setDestination(e.target.value)}>
@@ -137,15 +142,19 @@ export function MovementForm({ state, config, commit, onClose }: { state: Financ
       </> : <Field label={`Importe (${native})`}><Numeric name="amount" min={0.01} value={original ? original.amount / 100 : planned ? planned / 100 : undefined} required /></Field>}
       {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric name="received" min={0.01} value={original?.received ? original.received / 100 : undefined} required /></Field>}
       {!state.accounts.length && <p className="form-tip wide">Crea una cuenta en Cuentas y tarjetas antes de registrar movimientos.</p>}
-      <FormActions error={error} busy={busy} button={item && !original ? 'Confirmar partida' : 'Guardar movimiento'} onClose={onClose} />
+      <FormActions error={error} busy={busy} button={item && !original ? 'Confirmar partida' : 'Guardar movimiento'} onClose={onClose} onDelete={original ? () => onDelete({ type: 'movement', movement: original }) : undefined} />
     </form>
   </Dialog>
 }
 
-export function AccountForm({ state, kind, existing, commit, onClose }: { state: Finance; kind: AccountKind; existing?: Account; commit: Commit; onClose: Close }) {
+export function AccountForm({ state, kind, existing, preset, commit, onClose, onDelete }: { state: Finance; kind: AccountKind; existing?: Account; preset?: string; commit: Commit; onClose: Close; onDelete: Delete }) {
   const { error, setError, busy, save } = useSave(commit, onClose)
   const [currency, setCurrency] = useState<Currency>(existing?.currency ?? (kind === 'stock' || kind === 'crypto' ? 'USD' : 'DOP'))
   const [interestType, setInterestType] = useState(existing?.monthlyInterest !== undefined ? 'fixed' : 'rate')
+  const [assetClass, setAssetClass] = useState<AssetClass>(existing?.assetClass ?? (preset === 'Otra inversión' ? 'investment' : 'property'))
+  const priorOpening = state.journal.find(m => m.kind === 'opening' && m.to === existing?.id)
+  const priorQuote = existing && quoteFor(state, existing.id)
+  const priorPrice = priorQuote?.price ?? existing?.cost
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -154,38 +163,53 @@ export function AccountForm({ state, kind, existing, commit, onClose }: { state:
     const account: Account = { id, kind, currency, opened, name: value(data, 'name'), institution: value(data, 'institution') }
     if (!account.name) return setError('Introduce un nombre.')
     if (kind === 'card') Object.assign(account, { limit: amount(data.get('limit')), cut: n(data, 'cut'), due: n(data, 'due') })
-    if (kind === 'debt') Object.assign(account, { apr: existing?.apr ?? n(data, 'apr'), term: n(data, 'term'), installment: amount(data.get('installment')) })
-    if (kind === 'yield') account.apr = existing?.apr ?? n(data, 'apr')
+    if (kind === 'debt') Object.assign(account, { apr: n(data, 'apr'), term: n(data, 'term'), installment: amount(data.get('installment')) })
+    if (kind === 'yield') account.apr = n(data, 'apr')
     if (isSecurity(account)) Object.assign(account, { ticker: value(data, 'ticker').toUpperCase(), cost: n(data, 'cost'), quantity: n(data, 'quantity') })
     if (kind === 'loan') Object.assign(account, { due: n(data, 'due'), ...(interestType === 'fixed'
       ? { monthlyInterest: amount(data.get('monthlyInterest')) } : { monthlyRate: n(data, 'monthlyRate') }) })
     if (isSecurity(account) && !account.ticker) return setError('Introduce el ticker o símbolo del activo.')
+    if (kind === 'asset') {
+      account.assetClass = assetClass
+      account.assetType = value(data, 'assetType')
+      account.cost = optional(data, 'cost') ? n(data, 'cost') : undefined
+      if (!account.assetType) return setError('Introduce el tipo de activo.')
+    }
     const next = { ...state, accounts: replace(state.accounts, account, row => row.id === id) }
     const opening = amount(data.get('opening'))
     if (!Number.isSafeInteger(opening)) return setError('El saldo inicial excede la precisión permitida.')
-    if (opening && !existing) {
-      const movement: Movement = { id: uid(), kind: 'opening', name: 'Saldo inicial', to: id, date: opened,
-        amount: isLiability(account) ? -opening : opening, fx: rateFor(state, opened) }
-      next.journal = [...state.journal, movement]
+    if (!isValuedAsset(account)) {
+      if (opening) {
+        const movement: Movement = { id: priorOpening?.id ?? uid(), kind: 'opening', name: 'Saldo inicial', to: id, date: opened,
+          amount: isLiability(account) ? -opening : opening, fx: priorOpening?.fx ?? rateFor(state, opened) }
+        next.journal = replace(state.journal, movement, row => row.id === movement.id)
+      } else if (priorOpening) next.journal = state.journal.filter(row => row.id !== priorOpening.id)
+      const balanceError = validateBalances(next)
+      if (balanceError) return setError(balanceError)
+    } else {
+      const price = n(data, 'price')
+      const quote = { account: id, date: today(), price }
+      const valued = { ...next, quotes: replace(state.quotes, quote, row => row.account === id && row.date === quote.date) }
+      if (!Number.isSafeInteger(positionValue(valued, account)) || !Number.isSafeInteger(positionCost(account))) return setError('El valor del activo excede la precisión permitida.')
+      if (price !== priorPrice || !priorQuote) next.quotes = valued.quotes
     }
-    if (isSecurity(account) && !existing) next.quotes = [...state.quotes, { account: id, date: today(), price: n(data, 'price') }]
-    void save(next, existing ? 'Cuenta actualizada.' : 'Cuenta creada.')
+    void save(next, existing ? 'Registro actualizado.' : 'Registro creado.')
   }
   return <Dialog onClose={onClose} title={`${existing ? 'Editar' : 'Registrar'} · ${accountLabels[kind]}`}>
     <form className="form-grid" onSubmit={submit}>
       <Field label="Nombre" wide><input name="name" required maxLength={100} defaultValue={existing?.name} /></Field>
-      <Field label={kind === 'loan' ? 'Referencia (opcional)' : 'Institución (opcional)'} wide><input name="institution" maxLength={100} defaultValue={existing?.institution} /></Field>
+      <Field label={kind === 'loan' || kind === 'asset' ? 'Referencia (opcional)' : 'Institución (opcional)'} wide><input name="institution" maxLength={100} defaultValue={existing?.institution} /></Field>
       <Field label="Moneda"><Select disabled={!!existing} value={currency} onChange={e => setCurrency(e.target.value as Currency)}><option>DOP</option><option>USD</option></Select></Field>
-      {!existing && <Field label={kind === 'debt' ? 'Fecha de adquisición' : 'Fecha de apertura'}><DateInput name="opened" /></Field>}
-      {!existing && kind !== 'stock' && kind !== 'crypto' && <Field label={kind === 'debt' ? 'Monto original' : kind === 'card' ? 'Balance utilizado inicial' : kind === 'loan' ? 'Capital ya prestado al abrir' : 'Balance inicial'}>
-        <Numeric name="opening" min={kind === 'debt' ? 0.01 : 0} value={kind === 'debt' ? undefined : 0} required />
+      {!existing && <Field label={kind === 'debt' || kind === 'asset' ? 'Fecha de adquisición' : 'Fecha de apertura'}><DateInput name="opened" /></Field>}
+      {kind !== 'stock' && kind !== 'crypto' && kind !== 'asset' && <Field label={kind === 'debt' ? 'Monto original' : kind === 'card' ? 'Balance utilizado inicial' : kind === 'loan' ? 'Capital ya prestado al abrir' : 'Balance inicial'}>
+        <Numeric name="opening" min={kind === 'debt' ? 0.01 : 0} value={priorOpening ? Math.abs(priorOpening.amount) / 100 : kind === 'debt' ? undefined : 0} required />
       </Field>}
       {kind === 'card' && <>
         <Field label="Límite de crédito"><Numeric name="limit" min={0.01} value={existing?.limit === undefined ? undefined : existing.limit / 100} required /></Field>
         <Field label="Día de corte"><Numeric name="cut" min={1} max={31} value={existing?.cut} step="1" required /></Field>
         <Field label="Día límite de pago"><Numeric name="due" min={1} max={31} value={existing?.due} step="1" required /></Field>
       </>}
-      {(kind === 'debt' || kind === 'yield') && !existing && <Field label="Tasa anual (%)"><Numeric name="apr" max={1000} required /></Field>}
+      {(kind === 'debt' || kind === 'yield') && <Field label="Tasa anual (%)"><Numeric name="apr" max={1000} value={existing?.apr} required /></Field>}
       {kind === 'debt' && <>
         <Field label="Plazo original (meses)"><Numeric name="term" min={1} max={600} step="1" value={existing?.term} required /></Field>
         <Field label="Cuota mensual"><Numeric name="installment" min={0.01} value={existing?.installment === undefined ? undefined : existing.installment / 100} required /></Field>
@@ -194,7 +218,13 @@ export function AccountForm({ state, kind, existing, commit, onClose }: { state:
         <Field label="Ticker o símbolo"><input name="ticker" required maxLength={16} defaultValue={existing?.ticker} /></Field>
         <Field label="Cantidad"><Numeric name="quantity" min={0.00000001} step="any" value={existing?.quantity} required /></Field>
         <Field label="Costo promedio por unidad"><Numeric name="cost" step="any" value={existing?.cost} required /></Field>
-        {!existing && <Field label="Precio de mercado por unidad"><Numeric name="price" step="any" required /></Field>}
+        <Field label="Precio de mercado por unidad"><Numeric name="price" step="any" value={priorPrice} required /></Field>
+      </>}
+      {kind === 'asset' && <>
+        <Field label="Clasificación"><Select value={assetClass} onChange={e => setAssetClass(e.target.value as AssetClass)}><option value="investment">Otra inversión</option><option value="property">Bien patrimonial</option></Select></Field>
+        <Field label="Tipo de activo"><input name="assetType" required maxLength={80} defaultValue={existing?.assetType ?? (preset === 'Vehículo' || preset === 'Vivienda' ? preset : '')} placeholder={assetClass === 'investment' ? 'Ej. Bono o fondo' : 'Ej. Vehículo o vivienda'} /></Field>
+        <Field label="Costo de adquisición (opcional)"><Numeric name="cost" value={existing?.cost} /></Field>
+        <Field label="Valor actual"><Numeric name="price" value={priorPrice} required /></Field>
       </>}
       {kind === 'loan' && <>
         <Field label="Día de cobro"><Numeric name="due" min={1} max={31} step="1" value={existing?.due} required /></Field>
@@ -202,12 +232,12 @@ export function AccountForm({ state, kind, existing, commit, onClose }: { state:
         {interestType === 'rate' ? <Field label="Tasa mensual (%)"><Numeric name="monthlyRate" max={100} value={existing?.monthlyRate} required /></Field>
           : <Field label="Interés mensual"><Numeric name="monthlyInterest" value={existing?.monthlyInterest === undefined ? undefined : existing.monthlyInterest / 100} required /></Field>}
       </>}
-      <FormActions error={error} busy={busy} onClose={onClose} />
+      <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'account', account: existing }) : undefined} />
     </form>
   </Dialog>
 }
 
-export function RuleForm({ state, month, existing, commit, onClose }: { state: Finance; month: string; existing?: Rule; commit: Commit; onClose: Close }) {
+export function RuleForm({ state, month, existing, commit, onClose, onDelete }: { state: Finance; month: string; existing?: Rule; commit: Commit; onClose: Close; onDelete: Delete }) {
   const [kind, setKind] = useState<RuleKind>(existing?.kind ?? 'expense')
   const [source, setSource] = useState(existing?.from ?? '')
   const from = accountFor(state, source)
@@ -248,7 +278,7 @@ export function RuleForm({ state, month, existing, commit, onClose }: { state: F
       <Field label="Día del mes"><Numeric name="day" min={1} max={31} step="1" value={existing?.day} required /></Field>
       <Field label="Primer mes"><input type="month" name="start" required defaultValue={defaultStart} min={existing ? firstEditMonth : '1900-01'} max="2200-12" /></Field>
       <Field label="Último mes (opcional)"><input type="month" name="end" defaultValue={existing?.end} min="1900-01" max="2200-12" /></Field>
-      <FormActions error={error} busy={busy} onClose={onClose} />
+      <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'rule', rule: existing }) : undefined} />
     </form>
   </Dialog>
 }
@@ -268,20 +298,16 @@ export function OccurrenceForm({ state, rule, month, occurrence, disabled, commi
   </form></Dialog>
 }
 
-export function TargetForm({ state, month, category, currency, commit, onClose }: { state: Finance; month: string; category?: string; currency: Currency; commit: Commit; onClose: Close }) {
+export function TargetForm({ state, month, category, currency, commit, onClose, onDelete }: { state: Finance; month: string; category?: string; currency: Currency; commit: Commit; onClose: Close; onDelete: Delete }) {
   const [selected, setSelected] = useState(category ?? '')
   const { error, setError, busy, save } = useSave(commit, onClose)
   const rate = rateFor(state, monthEnd(month))
   const old = state.targets.find(t => t.category === selected && t.month === month)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (currency === 'USD' && !rate) return setError('Registra una tasa USD/DOP para ese mes.')
     const data = new FormData(event.currentTarget)
     const match = (t: Finance['targets'][number]) => t.month === month && t.category === selected
-    if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'delete') {
-      void save({ ...state, targets: state.targets.filter(t => !match(t)) }, 'Meta eliminada.')
-      return
-    }
+    if (currency === 'USD' && !rate) return setError('Registra una tasa USD/DOP para ese mes.')
     const row = { month, category: selected, amount: convert(amount(data.get('amount')), currency, 'DOP', rate ?? 1) }
     void save({ ...state, targets: replace(state.targets, row, match) }, 'Meta guardada.')
   }
@@ -289,12 +315,11 @@ export function TargetForm({ state, month, category, currency, commit, onClose }
     <Field label="Categoría" wide><Select required value={selected} onChange={e => setSelected(e.target.value)}><CategoryOptions categories={state.categories.filter(c => c.active || c.id === category)} /></Select></Field>
     <Field label={`Presupuesto total (${currency})`} wide><Numeric key={selected} name="amount" value={old ? convert(old.amount, 'DOP', currency, rate ?? 1) / 100 : undefined} required /></Field>
     <p className="form-tip wide">La meta sustituye la suma de partidas fijas de esta categoría para el mes.</p>
-    {old && <button className="button danger wide" type="submit" value="delete" formNoValidate>Quitar meta</button>}
-    <FormActions error={error} busy={busy} onClose={onClose} />
+    <FormActions error={error} busy={busy} onClose={onClose} onDelete={old ? () => onDelete({ type: 'target', target: old }) : undefined} />
   </form></Dialog>
 }
 
-export function CategoryForm({ state, existing, commit, onClose }: { state: Finance; existing?: Category; commit: Commit; onClose: Close }) {
+export function CategoryForm({ state, existing, commit, onClose, onDelete }: { state: Finance; existing?: Category; commit: Commit; onClose: Close; onDelete: Delete }) {
   const { error, setError, busy, save } = useSave(commit, onClose)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -302,40 +327,58 @@ export function CategoryForm({ state, existing, commit, onClose }: { state: Fina
     const kind = existing?.kind ?? value(data, 'kind') as Category['kind']
     const name = value(data, 'name')
     if (!name || state.categories.some(c => c.kind === kind && c.id !== existing?.id && c.name.toLocaleLowerCase('es') === name.toLocaleLowerCase('es'))) return setError('Introduce un nombre de categoría único.')
-    const row: Category = { id: existing?.id ?? uid(), name, kind, active: data.get('active') === 'on' }
+    const restoreSavings = kind === 'expense' && name.toLocaleLowerCase('es') === 'ahorro' && !state.categories.some(c => c.id === ids.savings)
+    const row: Category = { id: existing?.id ?? (restoreSavings ? ids.savings : uid()), name, kind, active: data.get('active') === 'on' }
     void save({ ...state, categories: replace(state.categories, row, c => c.id === row.id) }, 'Categoría guardada.')
   }
   return <Dialog onClose={onClose} title={existing ? 'Editar categoría' : 'Nueva categoría'}><form className="form-grid" onSubmit={submit}>
     <Field label="Nombre" wide><input name="name" maxLength={100} required defaultValue={existing?.name} /></Field>
     <Field label="Tipo" wide><Select name="kind" disabled={!!existing} defaultValue={existing?.kind}><option value="expense">Gasto</option><option value="income">Ingreso</option></Select></Field>
     <label className="check-row wide"><input type="checkbox" name="active" defaultChecked={existing?.active ?? true} />Categoría activa</label>
-    <FormActions error={error} busy={busy} onClose={onClose} />
+    <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'category', category: existing }) : undefined} />
   </form></Dialog>
 }
 
-export function PriceForm({ state, account, commit, onClose }: { state: Finance; account?: Account; commit: Commit; onClose: Close }) {
-  const { error, busy, save } = useSave(commit, onClose)
+export function PriceForm({ state, account, commit, onClose, onDelete }: { state: Finance; account?: Account; commit: Commit; onClose: Close; onDelete: Delete }) {
+  const { error, setError, busy, save } = useSave(commit, onClose)
+  const [date, setDate] = useState(today)
+  const quotes = account ? state.quotes.filter(quote => quote.account === account.id) : []
+  const history = [...(account ? quotes : state.rates)].sort((a, b) => b.date.localeCompare(a.date))
+  const active = history.find(item => item.date === date)
+  const current = active ? 'price' in active ? active.price : active.rate : undefined
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const date = value(data, 'date')
-    const price = n(data, 'price')
+    const price = n(new FormData(event.currentTarget), 'price')
     if (account) {
+      const units = account.kind === 'asset' ? 1 : account.quantity ?? 0
+      if (!Number.isSafeInteger(Math.round(price * units * 100))) return setError('La valoración excede la precisión permitida.')
       const row = { date, account: account.id, price }
-      void save({ ...state, quotes: replace(state.quotes, row, q => q.date === date && q.account === account.id) }, 'Precio actualizado.')
+      void save({ ...state, quotes: replace(state.quotes, row, q => q.date === date && q.account === account.id) }, 'Valoración guardada.')
     } else {
       const row = { date, rate: price }
-      void save({ ...state, rates: replace(state.rates, row, q => q.date === date) }, 'Tipo de cambio actualizado.')
+      void save({ ...state, rates: replace(state.rates, row, q => q.date === date) }, 'Tipo de cambio guardado.')
     }
   }
-  return <Dialog onClose={onClose} title={account ? `Precio de mercado · ${account.ticker}` : 'Tipo de cambio USD/DOP'}><form className="form-grid" onSubmit={submit}>
-    <Field label="Fecha"><DateInput min={account?.opened} /></Field>
-    <Field label={account ? `Precio unitario (${account.currency})` : 'Pesos dominicanos por US$1'}><Numeric name="price" min={account ? 0 : 0.000001} max={account ? undefined : 100000} step="any" required /></Field>
-    <FormActions error={error} busy={busy} onClose={onClose} />
-  </form></Dialog>
+  return <Dialog onClose={onClose} title={account ? `Valoraciones · ${account.ticker ?? account.name}` : 'Tipo de cambio USD/DOP'}>
+    <form className="form-grid" onSubmit={submit}>
+      <Field label="Fecha"><input required type="date" min={account?.opened} max={today()} value={date} onChange={e => setDate(e.target.value)} /></Field>
+      <Field label={account ? account.kind === 'asset' ? `Valor (${account.currency})` : `Precio unitario (${account.currency})` : 'Pesos dominicanos por US$1'}>
+        <Numeric key={date} name="price" value={current} min={account ? 0 : 0.000001} max={account ? Number.MAX_SAFE_INTEGER / 100 : 100000} step="any" required />
+      </Field>
+      <FormActions error={error} busy={busy} onClose={onClose} />
+    </form>
+    {history.length > 0 && <section className="record-history"><h3>Historial</h3>{history.map(item => <div className="rule-row" key={item.date}>
+      <div><strong>{item.date}</strong><small>{'price' in item ? money(item.price * 100, account?.currency, 2) : numberText(item.rate, 6)}</small></div>
+      <div className="row-actions">
+        <button className="icon-button" type="button" aria-label={`Editar ${item.date}`} onClick={() => setDate(item.date)}><Edit3 size={16} /></button>
+        <button className="icon-button danger-icon" type="button" aria-label={`Eliminar ${item.date}`}
+          onClick={() => onDelete('price' in item ? { type: 'quote', quote: item } : { type: 'rate', rate: item })}><Trash2 size={16} /></button>
+      </div>
+    </div>)}</section>}
+  </Dialog>
 }
 
-export function MovementDetail({ state, movement, onClose }: { state: Finance; movement: Movement; onClose: Close }) {
+export function MovementDetail({ state, movement, onClose, onEdit, onDelete }: { state: Finance; movement: Movement; onClose: Close; onEdit: Close; onDelete: Delete }) {
   const from = accountFor(state, movement.from)
   const to = accountFor(state, movement.to)
   const native = (movement.kind === 'loan_receipt' ? to : from ?? to)?.currency ?? 'DOP'
@@ -349,7 +392,31 @@ export function MovementDetail({ state, movement, onClose }: { state: Finance; m
         {movement.kind === 'debt_payment' && <div><dt>Otros cargos</dt><dd>{money(movement.fees ?? 0, native, 2)}</dd></div>}</>}
     </dl>
     {movement.fx && (from?.currency === 'USD' || to?.currency === 'USD') && <p className="form-tip"><ArrowRightLeft size={14} /> Tasa registrada {movement.fx} RD$ por US$1</p>}
+    <div className="form-actions movement-actions">
+      {movement.kind !== 'opening' && <button type="button" className="button danger delete-action" onClick={() => onDelete({ type: 'movement', movement })}><Trash2 size={15} />Eliminar</button>}
+      <button type="button" className="button secondary" onClick={onEdit}><Edit3 size={15} />{movement.kind === 'opening' ? 'Editar saldo inicial' : 'Editar movimiento'}</button>
+    </div>
   </div></Dialog>
+}
+
+export function DeleteDialog({ state, target, commit, onClose }: { state: Finance; target: DeleteTarget; commit: Commit; onClose: Close }) {
+  const { error, busy, save } = useSave(commit, onClose)
+  const [confirmed, setConfirmed] = useState(false)
+  const removal = removeRecord(state, target)
+  const blocked = removal.blocked || (target.type === 'movement' || target.type === 'account' ? validateBalances(removal.next) : '')
+  const linked = !!removal.movements
+  return <Dialog title={`Eliminar · ${removal.name}`} onClose={onClose}>
+    <div className="help-content">
+      <p>{blocked || removal.impact}</p>
+      {!blocked && <p className="form-tip">Esta acción es permanente.</p>}
+      {!blocked && linked && <label className="check-row"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Confirmo la eliminación de los movimientos vinculados.</label>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="form-actions">
+        <button type="button" className="button secondary" onClick={onClose}>{blocked ? 'Cerrar' : 'Cancelar'}</button>
+        {!blocked && <button type="button" className="button danger" disabled={busy || (linked && !confirmed)} onClick={() => void save(removal.next, 'Registro eliminado.')}><Trash2 size={15} />{busy ? 'Eliminando…' : 'Eliminar definitivamente'}</button>}
+      </div>
+    </div>
+  </Dialog>
 }
 
 export type { MoveConfig }

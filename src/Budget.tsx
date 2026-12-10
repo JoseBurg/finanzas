@@ -71,7 +71,7 @@ export function Budget({ state, currency, month, setMonth, newRule, editRule, ed
         })}</tbody></table></div> : <Empty text="Todavía no hay partidas fijas para este mes." />}
     </Panel>
     <Panel title="Reglas mensuales" subtitle="Los cambios de una regla se aplican desde el mes que elijas.">
-      {state.rules.length ? <div className="rule-list">{state.rules.filter(rule => !rule.end || rule.end >= monthOf(today())).map(rule =>
+      {state.rules.length ? <div className="rule-list">{state.rules.map(rule =>
         <div className="rule-row" key={rule.id}><div><strong>{rule.name}</strong><small>Día {rule.day} · Desde {monthLabel(rule.start)}{rule.end ? ` · Hasta ${monthLabel(rule.end)}` : ''}</small></div>
           <button type="button" className="text-button" onClick={() => editRule(rule)}><Edit3 size={14} />Editar regla</button></div>)}</div>
         : <Empty text="Crea una regla para precargarla cada mes." />}

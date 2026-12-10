@@ -14,7 +14,7 @@ export interface DashboardProps {
   viewMovement: (movement: Movement) => void
 }
 
-const groupColors = ['#32705a', '#92bd9c', '#b5c6ed', '#e8cb8f']
+const groupColors = ['#2f5fa9', '#6e9de1', '#a8c7ee', '#66aaa9', '#9588d6', '#e0af77']
 function compactMoney(value: number, currency: Currency) {
   if (value === 0) return '0'
   const val = value / 100
@@ -33,7 +33,7 @@ export function Dashboard({ state, currency, month, setMonth, openMovements, vie
   const previous = results(state, period === 'month' ? monthStart(prior) : `${prior.slice(0, 4)}-01-01`,
     period === 'month' ? monthEnd(prior) : `${prior.slice(0, 4)}-12-31`, currency)
   const avg = monthlyAverage(state, cutoff, currency)
-  const labels = ['Cuentas de ahorro', 'Acciones y cripto', 'Ahorro de alto rendimiento', 'Préstamos a terceros']
+  const labels = ['Cuentas de ahorro', 'Acciones y cripto', 'Ahorro de alto rendimiento', 'Préstamos a terceros', 'Otras inversiones', 'Bienes patrimoniales']
   const distribution = Object.values(snapshot.groups).map((value, i) => ({ name: labels[i], value, color: groupColors[i] })).filter(row => row.value > 0)
   const series = Array.from({ length: period === 'month' ? 6 : 12 }, (_, i) => {
     const key = period === 'month' ? addMonths(month, i - 5) : addMonths(`${month.slice(0, 4)}-01`, i)
@@ -80,8 +80,8 @@ export function Dashboard({ state, currency, month, setMonth, openMovements, vie
               <XAxis dataKey="month" tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} tickMargin={11} />
               <YAxis width={49} tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 10 }} tickFormatter={v => compactMoney(v, currency)} tickCount={5} />
               <Tooltip formatter={(n, name) => [money(Number(n), currency, 2), name]} cursor={{ fill: 'var(--hover)' }} contentStyle={tooltipStyle} />
-              <Bar name="Ingresos" dataKey="income" fill="#397b63" radius={[4, 4, 0, 0]} maxBarSize={26} isAnimationActive={false} />
-              <Bar name="Gastos" dataKey="expense" fill="#b9d7c0" radius={[4, 4, 0, 0]} maxBarSize={26} isAnimationActive={false} />
+              <Bar name="Ingresos" dataKey="income" fill="var(--chart-primary)" radius={[4, 4, 0, 0]} maxBarSize={26} isAnimationActive={false} />
+              <Bar name="Gastos" dataKey="expense" fill="var(--chart-secondary)" radius={[4, 4, 0, 0]} maxBarSize={26} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>

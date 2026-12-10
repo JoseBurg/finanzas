@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDemo } from '../src/demo.ts'
-import { addMonths, balances, budgetRows, dailyYield, debtTotals, monthOf, plannedItems, results, validateMovement } from '../src/finance.ts'
+import { addMonths, balances, budgetRows, dailyYield, debtTotals, monthOf, plannedItems, results, validateBalances, validateMovement, worth } from '../src/finance.ts'
+import { removeRecord } from '../src/records.ts'
 import { emptyFinance, ids } from '../src/model.ts'
 import type { Finance, Movement } from '../src/model.ts'
 
@@ -67,4 +68,49 @@ test('una proyección de fin de mes ajusta el día sin tocar el diario', () => {
   assert.equal(item?.date, '2027-02-28')
   assert.equal(item?.occurrence, undefined)
   assert.equal(state.journal.length, before)
+})
+
+test('el patrimonio usa la valoración fechada de los activos manuales y separa los bienes', () => {
+  const state = createState()
+  const before = worth(state, 'DOP', date).net
+  state.accounts.push({
+    id: 'house', kind: 'asset', name: 'Vivienda', currency: 'DOP', opened: '2026-06-01',
+    institution: '', assetClass: 'property', assetType: 'Vivienda', cost: 45000,
+  }, {
+    id: 'bond', kind: 'asset', name: 'Bono', currency: 'USD', opened: '2026-06-01',
+    institution: '', assetClass: 'investment', assetType: 'Bono', cost: 1000,
+  })
+  state.rates.push({ date, rate: 60 })
+  state.quotes.push(
+    { account: 'house', date: '2026-06-01', price: 60000 },
+    { account: 'house', date: '2026-06-10', price: 66000 },
+  )
+  const summary = worth(state, 'DOP', date)
+  assert.equal(summary.groups.property, 6000000)
+  assert.equal(summary.groups.otherInvestments, 6000000)
+  assert.equal(summary.net, before + 12000000)
+  assert.equal(results(state, '2026-06-01', date, 'DOP').income, 0)
+})
+
+test('eliminar un pago confirmado reabre la partida y quitar la regla conserva el diario', () => {
+  const state = createDemo(date)
+  const item = state.occurrences.find(o => o.movement)!
+  const movement = state.journal.find(m => m.id === item.movement)!
+  const rule = state.rules.find(r => r.id === item.rule)!
+  const withoutMovement = removeRecord(state, { type: 'movement', movement }).next
+  assert.equal(withoutMovement.occurrences.find(o => o.rule === item.rule && o.month === item.month)?.movement, undefined)
+  assert.equal(withoutMovement.journal.some(m => m.id === movement.id), false)
+  const withoutRule = removeRecord(state, { type: 'rule', rule }).next
+  assert.equal(withoutRule.journal.some(m => m.id === movement.id), true)
+  assert.equal(withoutRule.occurrences.some(o => o.rule === rule.id), false)
+})
+
+test('una corrección o eliminación que deja una tarjeta adelantada se rechaza', () => {
+  const state = createState()
+  apply(state, { kind: 'expense', from: 'card', category: 'expense-8', amount: 5000 })
+  apply(state, { kind: 'card_payment', from: 'bank', to: 'card', amount: 4000 })
+  const purchase = state.journal.find(m => m.kind === 'expense')!
+  assert.match(validateMovement(state, { ...purchase, amount: 3000 }, date), /saldo pendiente/)
+  assert.match(validateBalances(removeRecord(state, { type: 'movement', movement: purchase }).next), /saldo pendiente/)
+  assert.equal(validateBalances(removeRecord(state, { type: 'account', account: state.accounts[1] }).next), '')
 })

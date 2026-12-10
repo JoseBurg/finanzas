@@ -18,9 +18,11 @@ export function createDemo(now = today()) {
     { id: 'growth', kind: 'yield', name: 'Ahorro de alto rendimiento', institution: 'Asociación Popular', currency: 'DOP', opened, apr: 7.25 },
     { id: 'voo', kind: 'stock', name: 'Vanguard S&P 500', institution: 'Interactive Brokers', currency: 'USD', opened, ticker: 'VOO', quantity: 8, cost: 465.12 },
     { id: 'btc', kind: 'crypto', name: 'Bitcoin', institution: 'Billetera personal', currency: 'USD', opened, ticker: 'BTC', quantity: 0.024, cost: 62750 },
+    { id: 'vehicle-asset', kind: 'asset', name: 'Vehículo familiar', institution: '', currency: 'DOP', opened, assetClass: 'property', assetType: 'Vehículo', cost: 520000 },
+    { id: 'bond', kind: 'asset', name: 'Bono en pesos', institution: '', currency: 'DOP', opened, assetClass: 'investment', assetType: 'Bono', cost: 54000 },
     { id: 'loan', kind: 'loan', name: 'Préstamo a Laura', institution: '', currency: 'DOP', opened, due: 12, monthlyRate: 1.75 },
   ]
-  data.quotes = [{ account: 'voo', date: now, price: 548.28 }, { account: 'btc', date: now, price: 91230.18 }]
+  data.quotes = [{ account: 'voo', date: now, price: 548.28 }, { account: 'btc', date: now, price: 91230.18 }, { account: 'vehicle-asset', date: now, price: 495000 }, { account: 'bond', date: now, price: 55000 }]
   const put = (m: Omit<Movement, 'id' | 'fx'>, id = `demo-${data.journal.length}`) => {
     data.journal.push({ ...m, id, fx })
     return id

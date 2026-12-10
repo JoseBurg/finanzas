@@ -1,5 +1,6 @@
 export type Currency = 'DOP' | 'USD'
-export type AccountKind = 'bank' | 'card' | 'debt' | 'stock' | 'crypto' | 'yield' | 'loan'
+export type AccountKind = 'bank' | 'card' | 'debt' | 'stock' | 'crypto' | 'yield' | 'loan' | 'asset'
+export type AssetClass = 'investment' | 'property'
 export type CategoryKind = 'income' | 'expense'
 export type MovementKind = CategoryKind | 'opening' | 'transfer' | 'card_payment' | 'debt_payment' | 'loan_issue' | 'loan_receipt'
 export type RuleKind = CategoryKind | 'transfer' | 'debt_payment' | 'card_payment'
@@ -22,6 +23,8 @@ export interface Account {
   cost?: number
   monthlyRate?: number
   monthlyInterest?: number
+  assetClass?: AssetClass
+  assetType?: string
 }
 
 export interface Category {
@@ -98,7 +101,7 @@ export interface Finance {
 
 export const accountLabels: Record<AccountKind, string> = {
   bank: 'Cuenta de ahorro', card: 'Tarjeta de crédito', debt: 'Deuda',
-  stock: 'Acciones y ETFs', crypto: 'Criptomoneda', yield: 'Ahorro de alto rendimiento', loan: 'Préstamo a terceros',
+  stock: 'Acciones y ETFs', crypto: 'Criptomoneda', yield: 'Ahorro de alto rendimiento', loan: 'Préstamo a terceros', asset: 'Otro activo',
 }
 
 export const movementLabels: Record<MovementKind, string> = {

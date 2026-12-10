@@ -1,10 +1,10 @@
-import { ArrowDownLeft, ArrowUpRight, Bitcoin, ChartNoAxesCombined, Coins, Edit3, HandCoins, Landmark, Plus, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Bitcoin, BriefcaseBusiness, CarFront, ChartNoAxesCombined, ChevronRight, Coins, Edit3, HandCoins, House, Landmark, Plus, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Line, LineChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { balances, dailyYield, dayLabel, debtSchedule, debtTotals, money, numberText, quoteFor, securityCost, securityValue, today, upcoming } from './finance'
-import type { Account, AccountKind, Finance, Movement } from './model'
+import { balances, convert, dailyYield, dayLabel, debtSchedule, debtTotals, money, numberText, positionCost, positionValue, quoteFor, rateFor, today, upcoming } from './finance'
+import type { Account, AccountKind, Currency, Finance, Movement } from './model'
 import type { AccountActions } from './Accounts'
-import { Add, Empty, Metric, MovementList, PageHeading, Panel, PeriodPicker, Tabs } from './ui'
+import { Add, Dialog, Empty, Metric, MovementList, PageHeading, Panel, PeriodPicker, Tabs } from './ui'
 import { tooltipStyle } from './Dashboard'
 
 function AccountSelect({ accounts, current, set }: { accounts: Account[]; current: Account; set: (id: string) => void }) {
@@ -47,49 +47,120 @@ export function Debts({ state, addAccount, editAccount, addMovement, viewMovemen
   </>
 }
 
-type PositionKind = Extract<AccountKind, 'stock' | 'crypto' | 'yield' | 'loan'>
-const tabs: Array<[PositionKind, string]> = [['stock', 'Acciones y ETFs'], ['crypto', 'Criptomonedas'], ['yield', 'Ahorro de alto rendimiento'], ['loan', 'Préstamos a terceros']]
-const icons = { stock: ChartNoAxesCombined, crypto: Bitcoin, yield: Landmark, loan: HandCoins }
+type PositionKind = Extract<AccountKind, 'stock' | 'crypto' | 'yield' | 'loan' | 'asset'>
+type PortfolioView = 'summary' | PositionKind
+const tabs: Array<[PortfolioView, string]> = [
+  ['summary', 'Resumen'], ['stock', 'Acciones y ETFs'], ['crypto', 'Criptomonedas'],
+  ['yield', 'Ahorro de alto rendimiento'], ['loan', 'Préstamos a terceros'], ['asset', 'Otros activos'],
+]
+const icons = { stock: ChartNoAxesCombined, crypto: Bitcoin, yield: Landmark, loan: HandCoins, asset: BriefcaseBusiness }
+const creationOptions = [
+  { kind: 'stock', label: 'Acciones y ETFs', icon: ChartNoAxesCombined },
+  { kind: 'crypto', label: 'Criptomoneda', icon: Bitcoin },
+  { kind: 'yield', label: 'Ahorro de alto rendimiento', icon: Landmark },
+  { kind: 'loan', label: 'Préstamo a terceros', icon: HandCoins },
+  { kind: 'asset', label: 'Otra inversión', icon: BriefcaseBusiness },
+  { kind: 'asset', label: 'Vehículo', icon: CarFront },
+  { kind: 'asset', label: 'Vivienda', icon: House },
+  { kind: 'asset', label: 'Otro patrimonio', icon: Wallet },
+] as const
 
 interface PortfolioProps extends AccountActions {
   state: Finance
+  currency: Currency
   month: string
   setMonth: (month: string) => void
   price: (a: Account) => void
   viewMovement: (movement: Movement) => void
 }
-export function Portfolio({ state, month, setMonth, addAccount, editAccount, addMovement, price, viewMovement }: PortfolioProps) {
-  const [kind, setKind] = useState<PositionKind>('stock')
+
+function PortfolioSummary({ state, currency, editAccount, openAccount, add }: Pick<PortfolioProps,'state' | 'currency' | 'editAccount'> & {
+  openAccount: (account: Account) => void; add: () => void
+}) {
+  const snapshot = balances(state)
+  const rate = rateFor(state, today())
+  const rows = state.accounts.filter(account => account.kind !== 'bank' && account.kind !== 'card' && account.kind !== 'debt')
+    .map(account => {
+      const native = account.kind === 'yield' || account.kind === 'loan' ? snapshot.get(account.id) ?? 0 : positionValue(state, account)
+      const consolidated = account.currency === currency || rate || native === 0 ? convert(native, account.currency, currency, rate ?? 1) : undefined
+      const type = account.kind === 'asset' ? account.assetType : tabs.find(([kind]) => kind === account.kind)?.[1]
+      return { account, native, consolidated, type, property: account.kind === 'asset' && account.assetClass === 'property' }
+    })
+  const investment = rows.filter(row => !row.property).reduce((total, row) => total + (row.consolidated ?? 0), 0)
+  const property = rows.filter(row => row.property).reduce((total, row) => total + (row.consolidated ?? 0), 0)
+  const counts = { investment: rows.filter(row => !row.property).length, property: rows.filter(row => row.property).length }
+  return <>
+    <div className="portfolio-metrics">
+      <div className="metric worth-card">
+        <span className="worth-orbit orbit-a" /><span className="worth-orbit orbit-b" /><span className="worth-orbit orbit-c" />
+        <span className="metric-icon"><BriefcaseBusiness size={19} /></span><span className="metric-title">Valor total del portafolio</span>
+        <strong>{money(investment + property, currency, 2)}</strong>
+        <div className="metric-foot">{rows.length} {rows.length === 1 ? 'activo registrado' : 'activos registrados'}</div>
+      </div>
+      <Metric title="Inversiones y préstamos" value={money(investment, currency, 2)} icon={<ChartNoAxesCombined size={19} />} foot={`${counts.investment} ${counts.investment === 1 ? 'posición financiera' : 'posiciones financieras'}`} />
+      <Metric title="Bienes patrimoniales" value={money(property, currency, 2)} icon={<House size={19} />} color="lilac" foot={`${counts.property} ${counts.property === 1 ? 'bien registrado' : 'bienes registrados'}`} />
+    </div>
+    {rows.some(row => row.consolidated === undefined) && <div className="notice">El total omite activos que requieren una tasa USD/DOP. Puedes registrarla en Configuración.</div>}
+    <Panel title="Todos tus activos" subtitle="Valor actual de cada inversión y bien patrimonial.">
+      {rows.length ? <div className="table-scroll"><table className="asset-table">
+        <thead><tr><th>Activo</th><th>Tipo</th><th className="text-right">Valor en {currency}</th><th aria-label="Acciones" /></tr></thead>
+        <tbody>{rows.map(({ account, type, native, consolidated }) => <tr key={account.id}>
+          <td><button type="button" className="plain-button" onClick={() => openAccount(account)}><strong>{account.name}</strong><ChevronRight size={14} /></button></td><td>{type}</td>
+          <td className="text-right no-wrap"><strong>{consolidated === undefined ? '—' : money(consolidated, currency, 2)}</strong>
+            {account.currency !== currency && <small>{money(native, account.currency, 2)}</small>}</td>
+          <td className="text-right"><button type="button" className="icon-button" aria-label={`Editar ${account.name}`} onClick={() => editAccount(account)}><Edit3 size={16} /></button></td>
+        </tr>)}</tbody>
+      </table></div> : <Empty text="Registra tu primera inversión o bien patrimonial." action={<Add onClick={add}>Agregar activo</Add>} />}
+    </Panel>
+  </>
+}
+
+export function Portfolio({ state, currency, month, setMonth, addAccount, editAccount, addMovement, price, viewMovement }: PortfolioProps) {
+  const [kind, setKind] = useState<PortfolioView>('summary')
   const [selected, setSelected] = useState('')
+  const [choosing, setChoosing] = useState(false)
   const positions = state.accounts.filter(a => a.kind === kind)
   const account = positions.find(a => a.id === selected) ?? positions[0]
-  const Icon = icons[kind]
   const result = account && kind === 'yield' ? dailyYield(state, account, month) : undefined
   const outstanding = account ? balances(state).get(account.id) ?? 0 : 0
   const interest = account && outstanding > 0 ? account.monthlyInterest ?? Math.round(outstanding * (account.monthlyRate ?? 0) / 100) : 0
+  const openAdd = () => setChoosing(true)
+  const openPosition = (a: Account) => {
+    if (a.kind === 'bank' || a.kind === 'card' || a.kind === 'debt') return
+    if (a.kind === 'stock' || a.kind === 'crypto' || a.kind === 'asset') editAccount(a)
+    else {
+      setKind(a.kind)
+      setSelected(a.id)
+    }
+  }
   return <>
-    <PageHeading title="Inversiones" subtitle="Sigue el valor y el rendimiento de tus inversiones en un solo lugar." actions={<Add onClick={() => addAccount(kind)}>Nueva inversión</Add>} />
+    <PageHeading title="Inversiones y patrimonio" subtitle="Consulta tus inversiones, préstamos a terceros y bienes en un solo lugar." actions={<Add onClick={openAdd}>Agregar activo</Add>} />
     <div className="section-toolbar"><Tabs value={kind} values={tabs} set={setKind} /></div>
-    {(kind === 'stock' || kind === 'crypto') && <Panel title={kind === 'stock' ? 'Acciones y ETFs' : 'Criptomonedas'} subtitle="Valor de mercado y rendimiento no realizado a partir del último precio registrado.">
+    {kind === 'summary' && <PortfolioSummary state={state} currency={currency} editAccount={editAccount} openAccount={openPosition} add={openAdd} />}
+    {(kind === 'stock' || kind === 'crypto' || kind === 'asset') && <Panel title={tabs.find(([tab]) => tab === kind)?.[1]} subtitle="Valores según la última valoración registrada.">
       {positions.length ? <div className="account-grid">{positions.map(a => {
-        const value = securityValue(state, a)
-        const cost = securityCost(a)
+        const value = positionValue(state, a)
+        const cost = positionCost(a)
         const gain = value - cost
         const quote = quoteFor(state, a.id)
+        const Icon = a.assetType === 'Vehículo' ? CarFront : a.assetType === 'Vivienda' ? House : icons[kind]
+        const custom = kind === 'asset'
         return <article className="account-card position-card" key={a.id}>
-          <div className="account-top"><span className={`metric-icon ${kind === 'crypto' ? 'sand' : 'green'}`}><Icon size={19} /></span>
+          <div className="account-top"><span className={`metric-icon ${kind === 'crypto' ? 'sand' : 'blue'}`}><Icon size={19} /></span>
             <button type="button" className="icon-button" onClick={() => editAccount(a)} aria-label={`Editar ${a.name}`}><Edit3 size={16} /></button></div>
-          <h3>{a.ticker} · {a.name}</h3><p>{numberText(a.quantity ?? 0, 8)} unidades · {a.currency}</p>
+          <h3>{a.ticker ? `${a.ticker} · ${a.name}` : a.name}</h3>
+          <p>{custom ? a.assetType : `${numberText(a.quantity ?? 0, 8)} unidades`} · {a.currency}</p>
           <strong>{money(value, a.currency, 2)}</strong>
-          <dl className="detail-grid"><div><dt>Costo promedio</dt><dd>{money((a.cost ?? 0) * 100, a.currency, 2)}</dd></div>
-            <div><dt>Precio de mercado</dt><dd>{money((quote?.price ?? a.cost ?? 0) * 100, a.currency, 2)}</dd></div>
-            <div><dt>Ganancia o pérdida</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{money(gain, a.currency, 2)}</dd></div>
-            <div><dt>Rendimiento</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{cost > 0 ? `${numberText(gain / cost * 100, 2)}%` : '—'}</dd></div>
+          <dl className="detail-grid">
+            <div><dt>{custom ? 'Costo de adquisición' : 'Costo promedio'}</dt><dd>{a.cost === undefined ? '—' : money(a.cost * 100, a.currency, 2)}</dd></div>
+            {!custom && <div><dt>Precio de mercado</dt><dd>{money((quote?.price ?? a.cost ?? 0) * 100, a.currency, 2)}</dd></div>}
+            <div><dt>Ganancia o pérdida</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{a.cost === undefined ? '—' : money(gain, a.currency, 2)}</dd></div>
+            {!custom && <div><dt>Rendimiento</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{cost > 0 ? `${numberText(gain / cost * 100, 2)}%` : '—'}</dd></div>}
           </dl>
-          <p>{quote ? `Precio del ${quote.date}` : 'Precio estimado al costo promedio'}</p>
-          <button type="button" className="button secondary" onClick={() => price(a)}>Actualizar precio</button>
+          {quote && <p>Valoración del {quote.date}</p>}
+          <button type="button" className="button secondary" onClick={() => price(a)}>Valoraciones</button>
         </article>
-      })}</div> : <Empty text="Aún no tienes posiciones de este tipo." />}
+      })}</div> : <Empty text="Aún no tienes activos de este tipo." action={<Add onClick={openAdd}>Agregar activo</Add>} />}
     </Panel>}
     {kind === 'yield' && (account && result ? <>
       <div className="section-toolbar"><AccountSelect accounts={positions} current={account} set={setSelected} /><div className="heading-actions">
@@ -107,7 +178,7 @@ export function Portfolio({ state, month, setMonth, addAccount, editAccount, add
           <LineChart data={result.rows.map(row => ({ ...row, day: dayLabel(row.date) }))} margin={{ top: 10, right: 18, bottom: 4, left: 5 }}>
             <CartesianGrid stroke="var(--grid)" strokeDasharray="3 4" vertical={false} /><XAxis dataKey="day" tick={{ fontSize: 11, fill: 'var(--muted)' }} />
             <YAxis width={65} tickFormatter={n => money(n, account.currency)} tick={{ fontSize: 11, fill: 'var(--muted)' }} />
-            <Tooltip formatter={n => money(Number(n), account.currency, 2)} contentStyle={tooltipStyle} /><Line type="monotone" dataKey="running" name="Interés acumulado" stroke="#478a6d" strokeWidth={3} dot={false} isAnimationActive={false} />
+            <Tooltip formatter={n => money(Number(n), account.currency, 2)} contentStyle={tooltipStyle} /><Line type="monotone" dataKey="running" name="Interés acumulado" stroke="var(--chart-primary)" strokeWidth={3} dot={false} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer></div>
         {result.rows.length ? <div className="table-scroll schedule-table"><table><thead><tr><th>Fecha</th><th className="text-right">Balance al cierre</th><th className="text-right">Interés del día</th><th className="text-right">Acumulado</th><th>Estado</th></tr></thead>
@@ -134,5 +205,12 @@ export function Portfolio({ state, month, setMonth, addAccount, editAccount, add
           state={state} onView={viewMovement} />
       </Panel>
     </> : <Panel><Empty text="Registra un préstamo a terceros para controlar el capital y los cobros." /></Panel>)}
+    {choosing && <Dialog title="¿Qué quieres agregar?" onClose={() => setChoosing(false)}>
+      <div className="asset-picker">{creationOptions.map(({ kind: option, label, icon: Icon }) => <button type="button" key={label} onClick={() => {
+        setChoosing(false)
+        setKind(option)
+        addAccount(option, label)
+      }}><span className="metric-icon blue"><Icon size={18} /></span><strong>{label}</strong><ChevronRight size={16} /></button>)}</div>
+    </Dialog>}
   </>
 }

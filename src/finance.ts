@@ -28,6 +28,7 @@ export const numberText = (value: number, decimals = 1) => new Intl.NumberFormat
 export const amount = (value: FormDataEntryValue | null | number | undefined) => Math.round(Number(value ?? 0) * 100)
 export const isCash = (a?: Account) => a?.kind === 'bank' || a?.kind === 'yield'
 export const isSecurity = (a?: Account) => a?.kind === 'stock' || a?.kind === 'crypto'
+export const isValuedAsset = (a?: Account) => isSecurity(a) || a?.kind === 'asset'
 export const isLiability = (a?: Account) => a?.kind === 'card' || a?.kind === 'debt'
 export const accountFor = (s: Finance, id?: string) => s.accounts.find(a => a.id === id)
 export const movementCurrency = (s: Finance, m: Pick<Movement, 'kind' | 'from' | 'to'>): Currency => {
@@ -69,9 +70,10 @@ export function balances(s: Finance, cutoff = today()) {
 export const quoteFor = (s: Finance, account: string, date = today()) =>
   s.quotes.filter(q => q.account === account && q.date <= date)
     .reduce<(typeof s.quotes)[number] | undefined>((last, q) => !last || last.date < q.date ? q : last, undefined)
-export const securityCost = (a: Account) => Math.round((a.quantity ?? 0) * (a.cost ?? 0) * 100)
-export const securityValue = (s: Finance, a: Account, cutoff = today()) =>
-  Math.round((a.quantity ?? 0) * (quoteFor(s, a.id, cutoff)?.price ?? a.cost ?? 0) * 100)
+const units = (a: Account) => a.kind === 'asset' ? 1 : a.quantity ?? 0
+export const positionCost = (a: Account) => Math.round(units(a) * (a.cost ?? 0) * 100)
+export const positionValue = (s: Finance, a: Account, cutoff = today()) =>
+  Math.round(units(a) * (quoteFor(s, a.id, cutoff)?.price ?? a.cost ?? 0) * 100)
 
 export function resultEffect(m: Movement): { kind: CategoryKind; amount: number } | undefined {
   switch (m.kind) {
@@ -151,13 +153,13 @@ export function debtTotals(s: Finance, a: Account, cutoff = today()) {
 export function worth(s: Finance, currency: Currency, cutoff = today()) {
   const rates = rateFor(s, cutoff)
   const snapshot = balances(s, cutoff)
-  const groups = { savings: 0, securities: 0, yield: 0, loans: 0 }
+  const groups = { savings: 0, securities: 0, yield: 0, loans: 0, otherInvestments: 0, property: 0 }
   let liabilities = 0
   let shortTerm = 0
   let cash = 0
   let missingRate = false
   for (const a of s.accounts.filter(item => item.opened <= cutoff)) {
-    const native = isSecurity(a) ? securityValue(s, a, cutoff) : snapshot.get(a.id) ?? 0
+    const native = isValuedAsset(a) ? positionValue(s, a, cutoff) : snapshot.get(a.id) ?? 0
     if (native !== 0 && a.currency !== currency && !rates) {
       missingRate = true
       continue
@@ -175,6 +177,7 @@ export function worth(s: Finance, currency: Currency, cutoff = today()) {
     } else if (a.kind === 'loan') groups.loans += value
     else if (a.kind === 'yield' && value >= 0) groups.yield += value
     else if (isSecurity(a)) groups.securities += value
+    else if (a.kind === 'asset') groups[a.assetClass === 'investment' ? 'otherInvestments' : 'property'] += value
     else if (value < 0) {
       liabilities -= value
       shortTerm -= value
@@ -283,12 +286,14 @@ export function validateMovement(s: Finance, m: Movement, now = today()) {
 
   const matching = (kind: CategoryKind) => s.categories.some(c => c.id === m.category && c.kind === kind)
   switch (m.kind) {
-    case 'opening': return to && !isSecurity(to) && !from ? '' : 'Selecciona una cuenta válida.'
+    case 'opening': return to && !isValuedAsset(to) && !from ? '' : 'Selecciona una cuenta válida.'
     case 'income':
       return isCash(to) && !from && matching('income') ? '' : 'Selecciona una cuenta de ahorro y una categoría de ingresos.'
     case 'expense':
-      return (isCash(from) || from?.kind === 'card') && !to && matching('expense') && m.category !== ids.savings
-        ? '' : 'Selecciona una cuenta o tarjeta y una categoría de gastos.'
+      if (!(isCash(from) || from?.kind === 'card') || to || !matching('expense') || m.category === ids.savings) {
+        return 'Selecciona una cuenta o tarjeta y una categoría de gastos.'
+      }
+      break
     case 'transfer':
       if (!isCash(from) || !isCash(to) || (m.category && m.category !== ids.savings)) return 'Selecciona las cuentas de ahorro de origen y destino.'
       break
@@ -313,22 +318,25 @@ export function validateMovement(s: Finance, m: Movement, now = today()) {
   if (from && to && from.currency !== to.currency && (!m.received || m.received <= 0 || !Number.isSafeInteger(m.received))) {
     return 'Introduce el monto recibido en la moneda de destino.'
   }
-  const limited = m.kind === 'loan_receipt' ? from : m.kind === 'card_payment' || m.kind === 'debt_payment' ? to : undefined
-  if (limited) {
-    const payment = m.kind === 'card_payment' ? m.received ?? m.amount : m.principal ?? 0
-    const events = [...s.journal.filter(item => item.id !== m.id), m]
-      .filter(item => item.from === limited.id || item.to === limited.id)
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'opening' ? -1 : b.kind === 'opening' ? 1 : 0))
-    if (payment > 0) {
-      const changes = new Map<string, number>()
-      for (const event of events) {
-        const delta = journalEffects(event).filter(e => e.id === limited.id).reduce((sum, e) => sum + e.delta, 0)
-        changes.set(event.date, (changes.get(event.date) ?? 0) + delta)
-      }
-      let balance = 0
-      for (const delta of changes.values()) {
-        balance += delta
-        if (limited.kind === 'loan' ? balance < 0 : balance > 0) return 'El abono excede el saldo pendiente en la fecha registrada.'
+  return validateBalances({ ...s, journal: [...s.journal.filter(entry => entry.id !== m.id), m] })
+}
+
+// Match the database: validate the closing balance of each day, including later transactions.
+export function validateBalances(s: Finance) {
+  const limited = new Map(s.accounts.filter(account => isLiability(account) || account.kind === 'loan')
+    .map(account => [account.id, { account, days: new Map<string, number>() }]))
+  for (const movement of s.journal) {
+    for (const { id, delta } of journalEffects(movement)) {
+      const account = id && limited.get(id)
+      if (account) account.days.set(movement.date, (account.days.get(movement.date) ?? 0) + delta)
+    }
+  }
+  for (const { account, days } of limited.values()) {
+    let balance = 0
+    for (const [date, delta] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+      balance += delta
+      if (account.kind === 'loan' ? balance < 0 : balance > 0) {
+        return `El cambio dejaría un abono mayor al saldo pendiente de ${account.name} el ${dayLabel(date)}. Ajusta primero los pagos vinculados.`
       }
     }
   }

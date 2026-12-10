@@ -4,7 +4,7 @@ import type { Account, AccountKind, Currency, Finance, MovementKind } from './mo
 import { Add, Empty, PageHeading, Panel } from './ui'
 
 export interface AccountActions {
-  addAccount: (kind: AccountKind) => void
+  addAccount: (kind: AccountKind, preset?: string) => void
   editAccount: (account: Account) => void
   addMovement: (kind?: MovementKind, from?: string, to?: string) => void
 }

@@ -17,7 +17,7 @@ npm run build
 
 La configuración de producción de este repositorio incluye la URL de Supabase y su clave publicable en `.env.production`. Para usar otro proyecto, crea `.env.local` con los campos de `.env.example`. En GitHub Actions puedes definir las variables de repositorio `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` para sustituirlas. La interfaz utiliza una clave publicable o `anon`. Las credenciales de administración se usan únicamente en el panel de Supabase.
 
-1. Ejecuta `supabase/migrations/202612090001_pulso.sql` una vez en el SQL Editor del proyecto de Supabase.
+1. Ejecuta los archivos de `supabase/migrations/` en orden y una sola vez en el SQL Editor del proyecto de Supabase. La segunda migración amplía los tipos de activo en proyectos que ya usan el esquema inicial.
 2. En **Authentication → URL Configuration**, guarda la URL final de GitHub Pages con su ruta y barra final como **Site URL**.
 3. En GitHub, selecciona **Settings → Pages → GitHub Actions** y ejecuta **Publicar en GitHub Pages**. El archivo de Vite usa rutas relativas y la app navega con enlaces con hash para que funcione en `/finanzas/`.
 4. Abre la aplicación y entra a **Configuración → Iniciar sesión**. Si las confirmaciones de correo están habilitadas, el alta requiere abrir el enlace que envía Supabase. La disponibilidad de correos depende de la configuración de SMTP del proyecto.
@@ -40,3 +40,7 @@ Las tablas `pulso_*` usan RLS y claves foráneas por titular. `pulso_save` compr
 - Las partidas fijas se generan al consultar el mes. Cada combinación regla-mes admite una única confirmación. La comparación de presupuesto incluye las cuotas completas y las asignaciones a ahorro. Esos importes tienen el efecto contable indicado arriba.
 - Los intereses históricos de deuda se estiman sobre el saldo diario con base de 365 días. La tabla de amortización usa tasa anual dividida entre 12 y ajusta el capital restante en la última cuota.
 - El ahorro de alto rendimiento usa el saldo de cierre diario. La proyección conserva el saldo vigente para los días restantes. El precio de mercado, la tasa de cambio y el interés efectivamente acreditado se registran manualmente.
+
+- El resumen de **Inversiones y patrimonio** consolida las posiciones financieras y los bienes en la moneda elegida. Los vehículos, viviendas y otros activos también se incluyen en el patrimonio neto.
+- **Editar** permite corregir los registros o eliminarlos. Eliminar una cuenta, deuda o préstamo quita también sus movimientos, reglas vinculadas y valoraciones. La confirmación muestra el alcance y la validación evita que otros saldos queden inconsistentes.
+- Eliminar una regla conserva los movimientos confirmados. Eliminar un movimiento confirmado libera su partida para volver a registrarla.

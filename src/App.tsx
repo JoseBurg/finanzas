@@ -1,16 +1,17 @@
 import { Activity, ArrowLeftRight, BookOpen, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, RefreshCw, Settings, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Accounts } from './Accounts'
 import { Budget } from './Budget'
 import { Dashboard } from './Dashboard'
 import { Debts, Portfolio } from './Portfolio'
-import { AccountForm, CategoryForm, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
+import { AccountForm, CategoryForm, DeleteDialog, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
 import type { Commit, MoveConfig } from './forms'
 import { monthOf, numberText, rateFor, today } from './finance'
 import type { Account, AccountKind, Category, Currency, Finance, Movement, Occurrence, Rule } from './model'
 import { emptyFinance, movementLabels } from './model'
+import type { DeleteTarget } from './records'
 import { loadCloud, loadDemo, saveCloud, saveDemo, supabase } from './persistence'
 import { Add, Dialog, Field, MovementList, PageHeading, Panel, PeriodPicker, Select, Tabs } from './ui'
 
@@ -27,12 +28,14 @@ type Section = (typeof sections)[number]['id']
 type Modal =
   | { type: 'move'; config: MoveConfig }
   | { type: 'show'; movement: Movement }
-  | { type: 'account'; kind: AccountKind; existing?: Account }
+  | { type: 'account'; kind: AccountKind; existing?: Account; preset?: string }
   | { type: 'rule'; existing?: Rule }
   | { type: 'occurrence'; rule: Rule; month: string; occurrence?: Occurrence }
   | { type: 'target'; category?: string }
   | { type: 'category'; existing?: Category }
   | { type: 'price'; account?: Account }
+  | { type: 'delete'; target: DeleteTarget }
+  | { type: 'profile' }
   | { type: 'auth' }
   | { type: 'help' }
 
@@ -93,7 +96,7 @@ function useFinance() {
     saving.current = true
     try {
       if (user) {
-        if (loading || cloudError) throw new Error('Actualiza los datos de Supabase antes de guardar.')
+        if (loading || cloudError) throw new Error('Actualiza tus datos antes de guardar.')
         const newVersion = await saveCloud(next, version)
         if (activeUser.current !== user) return false
         setCloud(next)
@@ -139,11 +142,28 @@ export function App() {
     setToast(notice)
     return true
   }
+  const deleteRecord = (target: DeleteTarget) => setModal({ type: 'delete', target })
   const viewMovement = (movement: Movement) => setModal({ type: 'show', movement })
   const accountActions = {
-    addAccount: (kind: AccountKind) => setModal({ type: 'account', kind }),
+    addAccount: (kind: AccountKind, preset?: string) => setModal({ type: 'account', kind, preset }),
     editAccount: (existing: Account) => setModal({ type: 'account', kind: existing.kind, existing }),
     addMovement: (kind?: Movement['kind'], from?: string, to?: string) => setModal({ type: 'move', config: { kind, from, to } }),
+  }
+  const editMovement = (movement: Movement) => {
+    if (movement.kind === 'opening') {
+      const account = state.accounts.find(row => row.id === movement.to)
+      if (account) accountActions.editAccount(account)
+      return
+    }
+    const occurrence = state.occurrences.find(row => row.movement === movement.id)
+    const rule = occurrence && state.rules.find(row => row.id === occurrence.rule)
+    const item = occurrence && rule ? { occurrence, rule, month: occurrence.month } : undefined
+    setModal({ type: 'move', config: { existing: movement, item } })
+  }
+  const openProfile = () => {
+    setMobile(false)
+    if (supabase) setModal({ type: session ? 'profile' : 'auth' })
+    else go('configuracion')
   }
   const nav = sections.find(item => item.id === section)!
   const currentRate = rateFor(state, today())
@@ -164,9 +184,9 @@ export function App() {
           <a href="#/configuracion" onClick={() => go('configuracion')} aria-current={section === 'configuracion' ? 'page' : undefined}><Settings size={18} />Configuración</a>
           <button type="button" onClick={() => setModal({ type: 'help' })}><CircleHelp size={18} />Ayuda</button>
         </nav>
-        <button className="sidebar-profile" type="button" onClick={() => supabase && !session ? setModal({ type: 'auth' }) : go('configuracion')}>
+        <button className="sidebar-profile" type="button" onClick={openProfile}>
           <span className="avatar">{session?.user.email ? session.user.email.slice(0, 2).toUpperCase() : 'PF'}</span>
-          <span><strong>{session?.user.email ?? 'Mi espacio'}</strong><small>{session ? 'Datos en Supabase' : 'Finanzas personales'}</small></span>
+          <span><strong>{session?.user.email ?? 'Mi espacio'}</strong><small>{session ? 'Cuenta personal' : 'Finanzas personales'}</small></span>
           <ChevronRight size={15} />
         </button>
       </div>
@@ -196,21 +216,35 @@ export function App() {
             confirm={(rule, occurrence) => setModal({ type: 'move', config: { item: { rule, month, occurrence } } })}
             target={category => setModal({ type: 'target', category })} />}
           {section === 'deudas' && <Debts state={state} {...accountActions} viewMovement={viewMovement} />}
-          {section === 'inversiones' && <Portfolio state={state} month={month} setMonth={setMonth} {...accountActions} price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
-          {section === 'configuracion' && <Preferences state={state} session={session} openRate={() => setModal({ type: 'price' })}
-            openCategory={existing => setModal({ type: 'category', existing })} auth={() => setModal({ type: 'auth' })} refresh={refresh} rate={currentRate}
-            notify={setToast} />}
+          {section === 'inversiones' && <Portfolio state={state} currency={currency} month={month} setMonth={setMonth} {...accountActions} price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
+          {section === 'configuracion' && <Preferences state={state} openRate={() => setModal({ type: 'price' })}
+            openCategory={existing => setModal({ type: 'category', existing })} rate={currentRate}
+            accountAction={supabase ? <button type="button" className="button secondary" onClick={openProfile}>{session ? <CircleUserRound size={17} /> : <LogIn size={16} />}{session ? 'Mi cuenta' : 'Iniciar sesión'}</button> : undefined} />}
         </>}
       </main>
     </div>
-    {modal?.type === 'move' && <MovementForm state={state} config={modal.config} commit={commit} onClose={close} />}
-    {modal?.type === 'show' && <MovementDetail state={state} movement={modal.movement} onClose={close} />}
-    {modal?.type === 'account' && <AccountForm state={state} kind={modal.kind} existing={modal.existing} commit={commit} onClose={close} />}
-    {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} commit={commit} onClose={close} />}
+    {modal?.type === 'move' && <MovementForm state={state} config={modal.config} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'show' && <MovementDetail state={state} movement={modal.movement} onClose={close} onEdit={() => editMovement(modal.movement)} onDelete={deleteRecord} />}
+    {modal?.type === 'account' && <AccountForm state={state} kind={modal.kind} existing={modal.existing} preset={modal.preset} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'occurrence' && <OccurrenceForm state={state} month={modal.month} rule={modal.rule} occurrence={modal.occurrence} commit={commit} onClose={close} />}
-    {modal?.type === 'target' && <TargetForm state={state} month={month} currency={currency} category={modal.category} commit={commit} onClose={close} />}
-    {modal?.type === 'category' && <CategoryForm state={state} existing={modal.existing} commit={commit} onClose={close} />}
-    {modal?.type === 'price' && <PriceForm state={state} account={modal.account} commit={commit} onClose={close} />}
+    {modal?.type === 'target' && <TargetForm state={state} month={month} currency={currency} category={modal.category} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'category' && <CategoryForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'price' && <PriceForm state={state} account={modal.account} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'delete' && <DeleteDialog state={state} target={modal.target} commit={commit} onClose={close} />}
+    {modal?.type === 'profile' && session && <Dialog title="Mi cuenta" onClose={close}>
+      <div className="help-content">
+        <p>{session.user.email}</p>
+        <div className="heading-actions">
+          <button type="button" className="button secondary" onClick={() => { close(); refresh() }}><RefreshCw size={16} />Actualizar datos</button>
+          <button type="button" className="button secondary" onClick={async () => {
+            const result = await supabase?.auth.signOut()
+            if (result?.error) setToast(messageFrom(result.error))
+            else close()
+          }}><LogOut size={16} />Cerrar sesión</button>
+        </div>
+      </div>
+    </Dialog>}
     {modal?.type === 'auth' && <AuthDialog onClose={close} />}
     {modal?.type === 'help' && <Dialog title="Cómo se registran tus operaciones" onClose={close}><div className="help-content">
       <p><BookOpen size={17} /> Usa <b>Nuevo movimiento</b> para registrar ingresos, gastos, transferencias y pagos.</p>
@@ -240,28 +274,16 @@ function Journal({ state, month, setMonth, view }: { state: Finance; month: stri
   </>
 }
 
-function Preferences({ session, state, openRate, openCategory, auth, refresh, rate, notify }: {
-  session: Session | null; state: Finance; openRate: () => void; openCategory: (c?: Category) => void; auth: () => void;
-  refresh: () => void; rate?: number; notify: (message: string) => void;
+function Preferences({ state, openRate, openCategory, accountAction, rate }: {
+  state: Finance; openRate: () => void; openCategory: (c?: Category) => void; accountAction?: ReactNode; rate?: number;
 }) {
   const [tab, setTab] = useState<'expense' | 'income'>('expense')
   return <>
-    <PageHeading title="Configuración" subtitle="Administra categorías, moneda y acceso a tus datos." />
-    <div className="preferences-grid">
-      <Panel title="Tipo de cambio" subtitle="Conversión entre pesos dominicanos y dólares." className="settings-panel">
-        <strong>{rate ? `RD$${numberText(rate, 4)} / US$1` : 'Sin tasa registrada'}</strong>
-        <button className="button secondary" type="button" onClick={openRate}>Registrar tasa</button>
-      </Panel>
-      <Panel title="Acceso a tus datos" subtitle={session?.user.email ?? (supabase ? 'Inicia sesión para guardar tus datos de forma privada en Supabase.' : 'La demostración se guarda en este navegador.')} className="settings-panel">
-        {session ? <div className="heading-actions">
-          <button className="button secondary" type="button" onClick={refresh}><RefreshCw size={16} />Actualizar datos</button>
-          <button className="button secondary" type="button" onClick={async () => {
-            const result = await supabase?.auth.signOut()
-            if (result?.error) notify(messageFrom(result.error))
-          }}><LogOut size={16} />Cerrar sesión</button>
-        </div> : supabase && <button className="button primary" type="button" onClick={auth}><LogIn size={16} />Iniciar sesión</button>}
-      </Panel>
-    </div>
+    <PageHeading title="Configuración" subtitle="Administra tus categorías y el tipo de cambio." actions={accountAction} />
+    <Panel title="Tipo de cambio" subtitle="Conversión entre pesos dominicanos y dólares." className="settings-panel"
+      action={<button className="button secondary" type="button" onClick={openRate}>Gestionar tasas</button>}>
+      <strong>{rate ? `RD$${numberText(rate, 4)} / US$1` : 'Sin tasa registrada'}</strong>
+    </Panel>
     <Panel title="Categorías" subtitle="Las categorías inactivas conservan su historial." action={<Add secondary onClick={() => openCategory()}>Nueva categoría</Add>}>
       <div className="category-toolbar"><Tabs value={tab} values={[[ 'expense', 'Gastos'], ['income', 'Ingresos']]} set={setTab} /></div>
       <div className="rule-list">{state.categories.filter(c => c.kind === tab).map(c => <div className="rule-row" key={c.id}>
@@ -291,9 +313,9 @@ function AuthDialog({ onClose }: { onClose: () => void }) {
         : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })
       if (result.error) {
         const known: Record<string, string> = { invalid_credentials: 'El correo o la contraseña son incorrectos.', email_not_confirmed: 'Confirma el correo antes de iniciar sesión.',
-          over_email_send_rate_limit: 'Se alcanzó el límite de correos. Intenta más tarde.', signup_disabled: 'El registro de cuentas está desactivado en Supabase.',
+          over_email_send_rate_limit: 'Se alcanzó el límite de correos. Intenta más tarde.', signup_disabled: 'El registro de cuentas está desactivado.',
           weak_password: 'Usa una contraseña más larga o compleja.' }
-        setError(known[result.error.code ?? ''] ?? 'Supabase no pudo completar la solicitud. Revisa el correo, la contraseña y la configuración del proyecto.')
+        setError(known[result.error.code ?? ''] ?? 'No se pudo completar la solicitud. Revisa el correo y la contraseña.')
       } else if (result.data.session) onClose()
       else setNotice('Revisa tu correo y abre el enlace de confirmación para activar tu cuenta.')
     } catch (err) { setError(messageFrom(err)) } finally { setBusy(false) }
