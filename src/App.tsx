@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, Plus, RefreshCw, Settings, Sun, X } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, Plus, RefreshCw, Settings, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -19,6 +19,7 @@ import { emptyFinance, movementLabels } from './model'
 import type { DeleteTarget } from './records'
 import { loadCloud, loadDemo, saveCloud, saveDemo, supabase } from './persistence'
 import { Add, Dialog, Field, MovementList, PageHeading, Panel, PeriodPicker, Select, Tabs } from './ui'
+import pulsoIcon from './assets/pulso-icon-128.png'
 
 const sections = [
   { id: 'resumen', name: 'Resumen', icon: LayoutDashboard },
@@ -204,7 +205,7 @@ export function App() {
     {mobile && <button className="mobile-scrim" type="button" aria-label="Cerrar menú" onClick={() => setMobile(false)} />}
     <aside className={`sidebar ${mobile ? 'open' : ''}`}>
       <a className="brand" href="#/resumen" onClick={() => go('resumen')}>
-        <span className="brand-symbol"><Activity size={23} strokeWidth={2.5} /></span><span>Pulso<small>FINANZAS PERSONALES</small></span>
+        <img className="brand-symbol" src={pulsoIcon} width={44} height={44} alt="" /><span>Pulso<small>FINANZAS PERSONALES</small></span>
       </a>
       <nav className="navigation" aria-label="Navegación principal">
         <span className="nav-caption">GENERAL</span>
