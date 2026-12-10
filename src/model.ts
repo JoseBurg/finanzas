@@ -12,6 +12,7 @@ export interface Account {
   currency: Currency
   opened: string
   institution: string
+  cardGroup?: string
   limit?: number
   cut?: number
   due?: number

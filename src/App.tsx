@@ -11,7 +11,7 @@ import { PositionImport } from './PositionImport'
 import { applyMarketPrices } from './market'
 import { useMarketPrices } from './use-market-prices'
 import { Debts, Portfolio } from './Portfolio'
-import { AccountForm, CategoryForm, DeleteDialog, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
+import { AccountForm, CategoryForm, CreditCardForm, DeleteDialog, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
 import type { Commit, MoveConfig } from './forms'
 import { isCash, monthOf, numberText, rateFor, today } from './finance'
 import type { Account, AccountKind, Category, Currency, Finance, Movement, Occurrence, Rule } from './model'
@@ -263,7 +263,9 @@ export function App() {
     {modal?.type === 'position-import' && <PositionImport state={state} commit={commit} onClose={close} />}
     {modal?.type === 'move' && <MovementForm state={state} config={modal.config} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'show' && <MovementDetail state={state} movement={modal.movement} onClose={close} onEdit={() => editMovement(modal.movement)} onDelete={deleteRecord} />}
-    {modal?.type === 'account' && <AccountForm state={state} kind={modal.kind} existing={modal.existing} preset={modal.preset} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'account' && (modal.kind === 'card'
+      ? <CreditCardForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />
+      : <AccountForm state={state} kind={modal.kind} existing={modal.existing} preset={modal.preset} commit={commit} onClose={close} onDelete={deleteRecord} />)}
     {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'occurrence' && <OccurrenceForm state={state} month={modal.month} rule={modal.rule} occurrence={modal.occurrence} commit={commit} onClose={close} />}
     {modal?.type === 'target' && <TargetForm state={state} month={month} currency={currency} category={modal.category} commit={commit} onClose={close} onDelete={deleteRecord} />}

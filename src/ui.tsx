@@ -103,12 +103,14 @@ export function MovementIcon({ movement }: { movement: Movement }) {
 
 const historyDate = new Intl.DateTimeFormat('es-DO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
-export function MovementList({ movements, state, onView, account }: { movements: Movement[]; state: Finance; onView?: (m: Movement) => void; account?: Account }) {
-  if (!movements.length) return <Empty text={account ? 'No se encontraron movimientos para esta cuenta.' : 'No hay movimientos en este período.'} />
+export function MovementList({ movements, state, onView, accounts }: { movements: Movement[]; state: Finance; onView?: (m: Movement) => void; accounts?: Account[] }) {
+  if (!movements.length) return <Empty text={accounts ? 'No se encontraron movimientos para este historial.' : 'No hay movimientos en este período.'} />
+  const scoped = new Map(accounts?.map(account => [account.id, account]))
   return <div className="table-scroll"><table className="movement-table">
     <thead><tr><th>Movimiento</th><th>Categoría</th><th>Fecha</th><th className="text-right">Importe</th>{onView && <th aria-label="Detalle" />}</tr></thead>
     <tbody>{movements.map(m => {
       const category = state.categories.find(c => c.id === m.category)
+      const account = scoped.get(m.from ?? '') ?? scoped.get(m.to ?? '')
       const impact = account ? journalEffects(m).find(effect => effect.id === account.id)?.delta ?? 0 : undefined
       const sign = impact !== undefined ? Math.sign(impact) : m.kind === 'expense' ? -1 : m.kind === 'income' ? 1 : 0
       const related = account ? (m.from === account.id ? m.to : m.from) : m.from ?? m.to

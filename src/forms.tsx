@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthOf, numberText, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
 import { accountLabels, ids, movementLabels } from './model'
 import type { Account, AccountKind, AssetClass, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
+import { cardAccounts } from './cards'
 import { removeRecord } from './records'
 import type { DeleteTarget } from './records'
 import { DateInput, Dialog, Field, Numeric, Select } from './ui'
@@ -16,6 +17,18 @@ const value = (data: FormData, key: string) => String(data.get(key) ?? '').trim(
 const optional = (data: FormData, key: string) => value(data, key) || undefined
 const n = (data: FormData, key: string) => Number(data.get(key) ?? 0)
 const replace = <T,>(list: T[], row: T, matches: (item: T) => boolean) => list.some(matches) ? list.map(item => matches(item) ? row : item) : [...list, row]
+const openingFor = (journal: Movement[], id?: string) => id ? journal.find(m => m.kind === 'opening' && m.to === id) : undefined
+
+function withOpening(state: Finance, account: Account, amount: number, previous?: Movement) {
+  if (!amount) return previous ? state.journal.filter(row => row.id !== previous.id) : state.journal
+  const signed = isLiability(account) ? -amount : amount
+  if (previous?.amount === signed) return state.journal
+  const movement: Movement = {
+    id: previous?.id ?? uid(), kind: 'opening', name: 'Saldo inicial', to: account.id, date: account.opened,
+    amount: signed, fx: previous?.fx ?? rateFor(state, account.opened),
+  }
+  return replace(state.journal, movement, row => row.id === movement.id)
+}
 
 interface MoveConfig {
   kind?: MovementKind
@@ -150,13 +163,85 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
   </Dialog>
 }
 
-export function AccountForm({ state, kind, existing, preset, commit, onClose, onDelete }: { state: Finance; kind: AccountKind; existing?: Account; preset?: string; commit: Commit; onClose: Close; onDelete: Delete }) {
+export function CreditCardForm({ state, existing, commit, onClose, onDelete }: { state: Finance; existing?: Account; commit: Commit; onClose: Close; onDelete: Delete }) {
+  const { error, setError, busy, save } = useSave(commit, onClose)
+  const siblings = existing ? cardAccounts(state.accounts, existing) : []
+  const paired = siblings.length > 1
+  const [mode, setMode] = useState<Currency | 'both'>(paired ? 'both' : existing?.currency ?? 'DOP')
+  const [link, setLink] = useState('')
+  const candidates = existing && mode === 'both' && !paired
+    ? state.accounts.filter(account => account.kind === 'card' && !account.cardGroup && account.currency !== existing.currency)
+    : []
+  const linked = candidates.find(account => account.id === link)
+  const currencies: Currency[] = mode === 'both' ? ['DOP', 'USD'] : [mode]
+  const accountIn = (currency: Currency) => siblings.find(account => account.currency === currency) ?? (linked?.currency === currency ? linked : undefined)
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const name = value(data, 'name')
+    if (!name) return setError('Introduce un nombre.')
+    const common = {
+      name, institution: value(data, 'institution'), cut: n(data, 'cut'), due: n(data, 'due'),
+      cardGroup: mode === 'both' ? existing?.cardGroup ?? uid() : undefined,
+    }
+    const next = { ...state }
+    for (const currency of currencies) {
+      const old = accountIn(currency)
+      const opening = amount(data.get(`opening-${currency}`))
+      const limit = amount(data.get(`limit-${currency}`))
+      if (!Number.isSafeInteger(opening) || opening < 0 || !Number.isSafeInteger(limit) || limit <= 0) {
+        return setError(`Revisa el saldo inicial y el límite en ${currency}.`)
+      }
+      const opened = old?.opened ?? value(data, existing ? `opened-${currency}` : 'opened')
+      const account: Account = { ...common, id: old?.id ?? uid(), kind: 'card', currency, opened, limit }
+      next.accounts = replace(next.accounts, account, row => row.id === account.id)
+      next.journal = withOpening(next, account, opening, openingFor(next.journal, old?.id))
+    }
+    const balanceError = validateBalances(next)
+    if (balanceError) return setError(balanceError)
+    void save(next, linked ? 'Registros vinculados en una tarjeta.' : existing ? 'Tarjeta actualizada.' : 'Tarjeta registrada.')
+  }
+
+  return <Dialog onClose={onClose} title={existing ? 'Editar tarjeta de crédito' : 'Registrar tarjeta de crédito'}>
+    <form className="form-grid" onSubmit={submit}>
+      <Field label="Nombre" wide><input name="name" required maxLength={100} defaultValue={existing?.name} /></Field>
+      <Field label="Institución (opcional)" wide><input name="institution" maxLength={100} defaultValue={existing?.institution} placeholder="Ej. Banco Santa Cruz" /></Field>
+      <Field label="Monedas de la tarjeta"><Select value={mode} disabled={paired} onChange={e => { setMode(e.target.value as Currency | 'both'); setLink('') }}>
+        {(!existing || existing.currency === 'DOP') && <option value="DOP">Pesos (DOP)</option>}
+        {(!existing || existing.currency === 'USD') && <option value="USD">Dólares (USD)</option>}
+        <option value="both">Pesos y dólares</option>
+      </Select></Field>
+      {!existing && <Field label="Fecha de apertura"><DateInput name="opened" /></Field>}
+      <Field label="Día de corte"><Numeric name="cut" min={1} max={31} value={existing?.cut} step="1" required /></Field>
+      <Field label="Día límite de pago"><Numeric name="due" min={1} max={31} value={existing?.due} step="1" required /></Field>
+      {!!candidates.length && <Field label="Vincular registro existente" wide><Select value={link} onChange={e => setLink(e.target.value)}>
+        <option value="">Crear saldo en la otra moneda</option>
+        {candidates.map(card => <option key={card.id} value={card.id}>{[card.name, card.institution, card.currency].filter(Boolean).join(' · ')}</option>)}
+      </Select></Field>}
+      {linked && <p className="form-tip wide">Se conservarán los movimientos de ambos registros. La tarjeta usará el nombre, la institución y los días de corte y pago de este formulario.</p>}
+      {currencies.map(currency => {
+        const account = accountIn(currency)
+        const opening = openingFor(state.journal, account?.id)
+        return <fieldset className="card-form-balance wide" key={`${currency}:${account?.id ?? 'new'}`}>
+          <legend>{currency === 'DOP' ? 'Pesos (DOP)' : 'Dólares (USD)'}</legend>
+          {existing && !account && <Field label={`Fecha de apertura (${currency})`} wide><DateInput name={`opened-${currency}`} /></Field>}
+          <Field label={`Balance utilizado inicial (${currency})`}><Numeric name={`opening-${currency}`} value={Math.abs(opening?.amount ?? 0) / 100} required /></Field>
+          <Field label={`Límite de crédito (${currency})`}><Numeric name={`limit-${currency}`} min={0.01} value={account?.limit === undefined ? undefined : account.limit / 100} required /></Field>
+        </fieldset>
+      })}
+      <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'account', account: existing }) : undefined} />
+    </form>
+  </Dialog>
+}
+
+export function AccountForm({ state, kind, existing, preset, commit, onClose, onDelete }: { state: Finance; kind: Exclude<AccountKind, 'card'>; existing?: Account; preset?: string; commit: Commit; onClose: Close; onDelete: Delete }) {
   const { error, setError, busy, save } = useSave(commit, onClose)
   const [currency, setCurrency] = useState<Currency>(existing?.currency ?? (kind === 'stock' || kind === 'crypto' ? 'USD' : 'DOP'))
   const [autoPrice, setAutoPrice] = useState(existing?.marketAuto ?? true)
   const [interestType, setInterestType] = useState(existing?.monthlyInterest !== undefined ? 'fixed' : 'rate')
   const [assetClass, setAssetClass] = useState<AssetClass>(existing?.assetClass ?? (preset === 'Otra inversión' ? 'investment' : 'property'))
-  const priorOpening = state.journal.find(m => m.kind === 'opening' && m.to === existing?.id)
+  const priorOpening = openingFor(state.journal, existing?.id)
   const priorQuote = existing && quoteFor(state, existing.id)
   const priorPrice = priorQuote?.price ?? existing?.cost
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -166,7 +251,6 @@ export function AccountForm({ state, kind, existing, preset, commit, onClose, on
     const id = existing?.id ?? uid()
     const account: Account = { id, kind, currency, opened, name: value(data, 'name'), institution: value(data, 'institution') }
     if (!account.name) return setError('Introduce un nombre.')
-    if (kind === 'card') Object.assign(account, { limit: amount(data.get('limit')), cut: n(data, 'cut'), due: n(data, 'due') })
     if (kind === 'debt') Object.assign(account, { apr: n(data, 'apr'), term: n(data, 'term'), installment: amount(data.get('installment')) })
     if (kind === 'yield') account.apr = n(data, 'apr')
     if (isSecurity(account)) {
@@ -189,11 +273,7 @@ export function AccountForm({ state, kind, existing, preset, commit, onClose, on
     const opening = amount(data.get('opening'))
     if (!Number.isSafeInteger(opening)) return setError('El saldo inicial excede la precisión permitida.')
     if (!isValuedAsset(account)) {
-      if (opening) {
-        const movement: Movement = { id: priorOpening?.id ?? uid(), kind: 'opening', name: 'Saldo inicial', to: id, date: opened,
-          amount: isLiability(account) ? -opening : opening, fx: priorOpening?.fx ?? rateFor(state, opened) }
-        next.journal = replace(state.journal, movement, row => row.id === movement.id)
-      } else if (priorOpening) next.journal = state.journal.filter(row => row.id !== priorOpening.id)
+      next.journal = withOpening(state, account, opening, priorOpening)
       const balanceError = validateBalances(next)
       if (balanceError) return setError(balanceError)
     } else {
@@ -212,14 +292,9 @@ export function AccountForm({ state, kind, existing, preset, commit, onClose, on
       <Field label={kind === 'loan' || kind === 'asset' ? 'Referencia (opcional)' : 'Institución (opcional)'} wide><input name="institution" maxLength={100} defaultValue={existing?.institution} /></Field>
       <Field label="Moneda"><Select disabled={!!existing} value={currency} onChange={e => setCurrency(e.target.value as Currency)}><option>DOP</option><option>USD</option></Select></Field>
       {!existing && <Field label={kind === 'debt' || kind === 'asset' ? 'Fecha de adquisición' : 'Fecha de apertura'}><DateInput name="opened" /></Field>}
-      {kind !== 'stock' && kind !== 'crypto' && kind !== 'asset' && <Field label={kind === 'debt' ? 'Monto original' : kind === 'card' ? 'Balance utilizado inicial' : kind === 'loan' ? 'Capital ya prestado al abrir' : 'Balance inicial'}>
+      {kind !== 'stock' && kind !== 'crypto' && kind !== 'asset' && <Field label={kind === 'debt' ? 'Monto original' : kind === 'loan' ? 'Capital ya prestado al abrir' : 'Balance inicial'}>
         <Numeric name="opening" min={kind === 'debt' ? 0.01 : 0} value={priorOpening ? Math.abs(priorOpening.amount) / 100 : kind === 'debt' ? undefined : 0} required />
       </Field>}
-      {kind === 'card' && <>
-        <Field label="Límite de crédito"><Numeric name="limit" min={0.01} value={existing?.limit === undefined ? undefined : existing.limit / 100} required /></Field>
-        <Field label="Día de corte"><Numeric name="cut" min={1} max={31} value={existing?.cut} step="1" required /></Field>
-        <Field label="Día límite de pago"><Numeric name="due" min={1} max={31} value={existing?.due} step="1" required /></Field>
-      </>}
       {(kind === 'debt' || kind === 'yield') && <Field label="Tasa anual (%)"><Numeric name="apr" max={1000} value={existing?.apr} required /></Field>}
       {kind === 'debt' && <>
         <Field label="Plazo original (meses)"><Numeric name="term" min={1} max={600} step="1" value={existing?.term} required /></Field>

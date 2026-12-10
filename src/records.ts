@@ -1,4 +1,5 @@
 import type { Account, Category, Finance, Movement, Quote, Rate, Rule, Target } from './model.ts'
+import { cardAccounts } from './cards.ts'
 
 export type DeleteTarget =
   | { type: 'account'; account: Account }
@@ -22,7 +23,9 @@ export function removeRecord(state: Finance, target: DeleteTarget): { next: Fina
   switch (target.type) {
     case 'account': {
       const { account } = target
-      const usesAccount = (item: { from?: string; to?: string }) => item.from === account.id || item.to === account.id
+      const accounts = cardAccounts(state.accounts, account)
+      const ids = new Set(accounts.map(row => row.id))
+      const usesAccount = (item: { from?: string; to?: string }) => ids.has(item.from ?? '') || ids.has(item.to ?? '')
       const movementIds = new Set(state.journal.filter(usesAccount).map(item => item.id))
       const ruleIds = new Set(state.rules.filter(usesAccount).map(item => item.id))
       const prices = state.quotes.filter(quote => quote.account === account.id).length
@@ -32,13 +35,13 @@ export function removeRecord(state: Finance, target: DeleteTarget): { next: Fina
         prices ? `${prices} valoraciones` : '',
       ].filter(Boolean)
       return {
-        name: account.name,
+        name: accounts.length > 1 ? `${account.name} (${accounts.map(row => row.currency).join(' y ')})` : account.name,
         impact: parts.length ? `Se eliminarán los registros vinculados (${parts.join(', ')}). Se recalcularán los saldos y los resultados, incluso en otras cuentas afectadas.` : 'El activo o la cuenta se quitará de tus registros.',
         movements: movementIds.size,
         next: {
           ...state, ...removeLinks(state, movementIds, ruleIds),
-          accounts: state.accounts.filter(item => item.id !== account.id),
-          quotes: state.quotes.filter(quote => quote.account !== account.id),
+          accounts: state.accounts.filter(item => !ids.has(item.id)),
+          quotes: state.quotes.filter(quote => !ids.has(quote.account)),
         },
       }
     }
