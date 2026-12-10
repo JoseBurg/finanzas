@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, RefreshCw, Settings, Sun, X } from 'lucide-react'
+import { Activity, ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, Plus, RefreshCw, Settings, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -11,7 +11,7 @@ import { PositionImport } from './PositionImport'
 import { applyMarketPrices } from './market'
 import { useMarketPrices } from './use-market-prices'
 import { Debts, Portfolio } from './Portfolio'
-import { AccountForm, CategoryForm, CreditCardForm, DeleteDialog, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
+import { AccountForm, CategoryForm, CreditCardForm, DeleteDialog, MovementDetail, MovementForm, MovementPicker, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
 import type { Commit, MoveConfig } from './forms'
 import { isCash, monthOf, numberText, rateFor, today } from './finance'
 import type { Account, AccountKind, Category, Currency, Finance, Movement, Occurrence, Rule } from './model'
@@ -32,6 +32,7 @@ const sections = [
 ] as const
 type Section = (typeof sections)[number]['id']
 type Modal =
+  | { type: 'move-picker' }
   | { type: 'move'; config: MoveConfig }
   | { type: 'show'; movement: Movement }
   | { type: 'account'; kind: AccountKind; existing?: Account; preset?: string }
@@ -234,7 +235,6 @@ export function App() {
           {!session && <span className="badge demo-badge"><FlaskConical size={13} />Demostración</span>}
           <label className="currency-select"><span className="sr-only">Moneda de visualización</span><Select value={currency} onChange={e => setCurrency(e.target.value as Currency)}><option>DOP</option><option>USD</option></Select></label>
           <button type="button" className="icon-button theme-toggle" onClick={() => setDark(!dark)} aria-label={dark ? 'Modo claro' : 'Modo oscuro'}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-          <Add onClick={() => accountActions.addMovement()}>Nuevo movimiento</Add>
         </div>
       </header>
       <main className="content">
@@ -260,6 +260,9 @@ export function App() {
         </>}
       </main>
     </div>
+    <button className="button primary movement-fab" type="button" aria-label="Nuevo movimiento" title="Nuevo movimiento" aria-haspopup="dialog"
+      disabled={loading || Boolean(cloudError)} onClick={() => setModal({ type: 'move-picker' })}><Plus size={27} strokeWidth={2.4} aria-hidden="true" /></button>
+    {modal?.type === 'move-picker' && <MovementPicker onClose={close} onChoose={accountActions.addMovement} />}
     {modal?.type === 'position-import' && <PositionImport state={state} commit={commit} onClose={close} />}
     {modal?.type === 'move' && <MovementForm state={state} config={modal.config} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'show' && <MovementDetail state={state} movement={modal.movement} onClose={close} onEdit={() => editMovement(modal.movement)} onDelete={deleteRecord} />}
@@ -287,7 +290,7 @@ export function App() {
     </Dialog>}
     {modal?.type === 'auth' && <AuthDialog onClose={close} />}
     {modal?.type === 'help' && <Dialog title="Cómo se registran tus operaciones" onClose={close}><div className="help-content">
-      <p><BookOpen size={17} /> Usa <b>Nuevo movimiento</b> para registrar ingresos, gastos, transferencias y pagos.</p>
+      <p><BookOpen size={17} /> Pulsa el botón <b>+</b> de la esquina inferior derecha y elige el tipo de movimiento que quieres registrar.</p>
       <p>Una compra con tarjeta cuenta como gasto. Su pago reduce el efectivo y el saldo de la tarjeta.</p>
       <p>El aporte a ahorro es una transferencia. En una cuota de deuda, los intereses y cargos forman el gasto.</p>
       <p>Registra tipos de cambio en Configuración y precios de mercado en Inversiones.</p>

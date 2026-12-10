@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Edit3, Trash2 } from 'lucide-react'
+import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, ChevronRight, CreditCard, Edit3, Landmark, ShoppingBag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthOf, numberText, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
@@ -41,6 +41,16 @@ interface MoveConfig {
 }
 
 const entering = ['expense', 'income', 'transfer', 'card_payment', 'debt_payment', 'loan_receipt', 'loan_issue'] as const
+type NewMovementKind = typeof entering[number]
+const movementOptions = {
+  expense: { icon: ShoppingBag, color: 'blue' },
+  income: { icon: ArrowDownLeft, color: 'green' },
+  transfer: { icon: ArrowRightLeft, color: 'lilac' },
+  card_payment: { icon: CreditCard, color: 'lilac' },
+  debt_payment: { icon: Landmark, color: 'blue' },
+  loan_receipt: { icon: ArrowDownLeft, color: 'green' },
+  loan_issue: { icon: ArrowUpRight, color: 'blue' },
+}
 const groupedPayment = (kind: MovementKind) => kind === 'debt_payment' || kind === 'loan_receipt'
 const categoryType = (kind: MovementKind) => kind === 'income' || kind === 'loan_receipt' ? 'income' : kind === 'transfer' || kind === 'expense' || kind === 'debt_payment' ? 'expense' : undefined
 const categoryChoices = (state: Finance, kind: MovementKind, current?: string) => state.categories.filter(c => c.kind === categoryType(kind) && (c.active || c.id === current)
@@ -84,6 +94,21 @@ function AccountOptions({ accounts }: { accounts: Account[] }) {
 
 function CategoryOptions({ categories, optional: canSkip }: { categories: Category[]; optional?: boolean }) {
   return <><option value="">{canSkip ? 'Sin categoría' : 'Selecciona una categoría'}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</>
+}
+
+export function MovementPicker({ onChoose, onClose }: { onChoose: (kind: NewMovementKind) => void; onClose: Close }) {
+  return <Dialog title="Elige el tipo de movimiento" onClose={onClose}>
+    <div className="movement-picker">
+      {entering.map(kind => {
+        const { icon: Icon, color } = movementOptions[kind]
+        return <button type="button" key={kind} onClick={() => onChoose(kind)}>
+          <span className={`movement-icon ${color}`} aria-hidden="true"><Icon size={17} /></span>
+          <strong>{movementLabels[kind]}</strong>
+          <ChevronRight size={15} aria-hidden="true" />
+        </button>
+      })}
+    </div>
+  </Dialog>
 }
 
 export function MovementForm({ state, config, commit, onClose, onDelete }: { state: Finance; config: MoveConfig; commit: Commit; onClose: Close; onDelete: Delete }) {
@@ -149,14 +174,16 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
       {hasCategory && <Field label="Categoría"><Select key={kind} name="category" required={kind !== 'transfer'} defaultValue={categoryChoices(state, kind, cat).some(c => c.id === cat) ? cat : ''}>
         <CategoryOptions categories={categoryChoices(state, kind, cat)} optional={kind === 'transfer'} />
       </Select></Field>}
-      <Field label="Fecha"><input required type="date" value={date} min={earliest} max={item && monthEnd(item.month) < today() ? monthEnd(item.month) : today()} onChange={e => setDate(e.target.value)} /></Field>
-      {groupedPayment(kind) ? <>
-        <Field label={`${kind === 'loan_receipt' ? 'Capital devuelto' : 'Abono a capital'} (${native})`}><Numeric name="principal" value={original ? (original.principal ?? 0) / 100 : planned && suggestedInterest !== undefined ? (planned - suggestedInterest) / 100 : 0} required /></Field>
-        <Field label={`Interés ${kind === 'loan_receipt' ? 'cobrado' : 'pagado'} (${native})`}><Numeric name="interest" value={original ? (original.interest ?? 0) / 100 : (kind === 'loan_receipt' ? planned ?? 0 : suggestedInterest ?? 0) / 100} required /></Field>
-        {kind === 'debt_payment' && <Field label={`Otros cargos (${native})`}><Numeric name="fees" value={(original?.fees ?? 0) / 100} required /></Field>}
-        <p className="form-tip wide">El importe total se calcula a partir del desglose.</p>
-      </> : <Field label={`Importe (${native})`}><Numeric key={kind === 'card_payment' && !original && suggestion ? native : kind} name="amount" min={0.01} value={original ? original.amount / 100 : planned && (kind !== 'card_payment' || !!rule || !crossCurrency) ? planned / 100 : undefined} required /></Field>}
-      {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric name="received" min={0.01} value={original?.received ? original.received / 100 : suggestion && kind === 'card_payment' ? suggestion / 100 : undefined} required /></Field>}
+      <div className="form-grid movement-values wide">
+        <Field label="Fecha"><input required type="date" value={date} min={earliest} max={item && monthEnd(item.month) < today() ? monthEnd(item.month) : today()} onChange={e => setDate(e.target.value)} /></Field>
+        {groupedPayment(kind) ? <>
+          <Field label={`${kind === 'loan_receipt' ? 'Capital devuelto' : 'Abono a capital'} (${native})`}><Numeric name="principal" value={original ? (original.principal ?? 0) / 100 : planned && suggestedInterest !== undefined ? (planned - suggestedInterest) / 100 : 0} required /></Field>
+          <Field label={`Interés ${kind === 'loan_receipt' ? 'cobrado' : 'pagado'} (${native})`}><Numeric name="interest" value={original ? (original.interest ?? 0) / 100 : (kind === 'loan_receipt' ? planned ?? 0 : suggestedInterest ?? 0) / 100} required /></Field>
+          {kind === 'debt_payment' && <Field label={`Otros cargos (${native})`}><Numeric name="fees" value={(original?.fees ?? 0) / 100} required /></Field>}
+          <p className="form-tip wide">El importe total se calcula a partir del desglose.</p>
+        </> : <Field label={`Importe (${native})`}><Numeric key={kind === 'card_payment' && !original && suggestion ? native : kind} name="amount" min={0.01} value={original ? original.amount / 100 : planned && (kind !== 'card_payment' || !!rule || !crossCurrency) ? planned / 100 : undefined} required /></Field>}
+        {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric name="received" min={0.01} value={original?.received ? original.received / 100 : suggestion && kind === 'card_payment' ? suggestion / 100 : undefined} required /></Field>}
+      </div>
       {!state.accounts.length && <p className="form-tip wide">Crea una cuenta en Cuentas y tarjetas antes de registrar movimientos.</p>}
       <FormActions error={error} busy={busy} button={item && !original ? 'Confirmar partida' : 'Guardar movimiento'} onClose={onClose} onDelete={original ? () => onDelete({ type: 'movement', movement: original }) : undefined} />
     </form>
