@@ -29,24 +29,30 @@ export function Accounts({ state, currency, addAccount, editAccount, addMovement
       </article>)}</div> : <Empty text="Añade una cuenta de ahorro para empezar." />}
     </Panel>
     <Panel title="Tarjetas de crédito" subtitle="Utilización, fechas y pagos" action={<Add secondary onClick={() => addAccount('card')}>Nueva tarjeta</Add>}>
-      {cards.length ? <div className="account-grid">{cards.map(a => {
+      {cards.length ? <div className="account-grid credit-grid">{cards.map(a => {
         const used = Math.max(0, -(current.get(a.id) ?? 0))
         const available = (a.limit ?? 0) - used
         const percent = a.limit ? used / a.limit * 100 : 0
         const cut = upcoming(a.cut ?? 1, now)
         const due = upcoming(a.due ?? 1, now)
         return <article className="account-card credit-account" key={a.id}>
-          <div className="account-top"><span className="metric-icon lilac"><CreditCard size={19} /></span>
-            <button type="button" className="icon-button" aria-label={`Editar ${a.name}`} onClick={() => editAccount(a)}><Edit3 size={16} /></button></div>
-          <h3>{a.name}</h3><p>{[a.institution, a.currency].filter(Boolean).join(' · ')}</p>
+          <header className="credit-account-header">
+            <span className="metric-icon lilac" aria-hidden="true"><CreditCard size={19} /></span>
+            <div><h3>{a.name}</h3><p>{[a.institution, a.currency].filter(Boolean).join(' · ')}</p></div>
+            <button type="button" className="icon-button" aria-label={`Editar ${a.name}`} onClick={() => editAccount(a)}><Edit3 size={16} /></button>
+          </header>
           <dl className="detail-grid"><div><dt>Balance utilizado</dt><dd>{money(used, a.currency, 2)}</dd></div><div><dt>Crédito disponible</dt><dd>{money(available, a.currency, 2)}</dd></div></dl>
-          <div className="progress"><div style={{ width: `${Math.min(100, percent)}%` }} /></div>
-          <div className="card-meta"><span>Límite {money(a.limit ?? 0, a.currency)}</span><span>{Math.round(percent)}% utilizado</span></div>
-          <div className="card-dates">
-            <span className={cut.days <= 5 ? 'badge warning' : 'badge'}>{cut.days <= 5 && <Bell size={12} />}Corte {cut.date.split('-').slice(1).reverse().join('/')}{cut.days === 0 ? ' · hoy' : ''}</span>
-            <span className={due.days <= 5 ? 'badge warning' : 'badge'}>{due.days <= 5 && <Bell size={12} />}Vence {due.date.split('-').slice(1).reverse().join('/')}{due.days === 0 ? ' · hoy' : ''}</span>
+          <div>
+            <div className="progress"><div style={{ width: `${Math.min(100, percent)}%` }} /></div>
+            <div className="card-meta"><span>Límite {money(a.limit ?? 0, a.currency)}</span><span>{Math.round(percent)}% utilizado</span></div>
           </div>
-          <button type="button" className="button secondary" disabled={!used} onClick={() => addMovement('card_payment', undefined, a.id)}>Registrar pago</button>
+          <footer className="credit-account-footer">
+            <div className="card-dates">
+              <span className={cut.days <= 5 ? 'badge warning' : 'badge'}>{cut.days <= 5 && <Bell size={12} />}Corte {cut.date.split('-').slice(1).reverse().join('/')}{cut.days === 0 ? ' · hoy' : ''}</span>
+              <span className={due.days <= 5 ? 'badge warning' : 'badge'}>{due.days <= 5 && <Bell size={12} />}Vence {due.date.split('-').slice(1).reverse().join('/')}{due.days === 0 ? ' · hoy' : ''}</span>
+            </div>
+            <button type="button" className="button secondary" disabled={!used} onClick={() => addMovement('card_payment', undefined, a.id)}>Registrar pago</button>
+          </footer>
         </article>
       })}</div> : <Empty text="Vincula una tarjeta para controlar su balance y fechas de pago." />}
     </Panel>
