@@ -253,10 +253,9 @@ td small { display: block; margin-top: 2px; font-size: 9.5px; }
 .account-card-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
 .account-name-link:hover, .breadcrumb a:hover { color: var(--accent); text-decoration: underline; }
 .breadcrumb .account-breadcrumb { max-width: min(28vw, 255px); text-overflow: ellipsis; overflow: hidden; }
-.savings-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
-.savings-group { padding: 12px; }
-.savings-title, .savings-totals { display: flex; align-items: baseline; gap: 3px 8px; flex-wrap: wrap; }
-.savings-totals { font-size: 13px; overflow-wrap: anywhere; }
+.savings-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); align-items: start; }
+.savings-group { padding: 10px 12px; }
+.savings-totals { display: flex; align-items: baseline; gap: 2px 8px; flex-wrap: wrap; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 .savings-group ul { list-style: none; padding: 0; margin: 6px 0 0; }
 .savings-account { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .savings-account:last-child { border-bottom: 0; padding-bottom: 0; }

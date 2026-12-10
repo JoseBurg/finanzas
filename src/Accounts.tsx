@@ -83,10 +83,9 @@ export function Accounts({ state, currency, addAccount, editAccount, addMovement
           <header className="account-card-header">
             <span className="metric-icon green" aria-hidden="true"><Landmark size={19} /></span>
             <div>
-              <div className="savings-title"><h3>{grouped ? first.institution.trim() : <a className="account-name-link" href={historyPath(first)}>{first.name}</a>}</h3>
-                <div className="savings-totals" aria-label={grouped ? 'Total de la institución por moneda' : 'Saldo de la cuenta'}>
-                  {[...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) => <strong key={currency}>{money(total, currency, 2)}</strong>)}
-                </div>
+              <h3>{grouped ? first.institution.trim() : <a className="account-name-link" href={historyPath(first)}>{first.name}</a>}</h3>
+              <div className="savings-totals" aria-label={grouped ? 'Total de la institución por moneda' : 'Saldo de la cuenta'}>
+                {[...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) => <strong key={currency}>{money(total, currency, 2)}</strong>)}
               </div>
               {!grouped && <p>{[first.institution.trim(), first.currency].filter(Boolean).join(' · ')}</p>}
             </div>

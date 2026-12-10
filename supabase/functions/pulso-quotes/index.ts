@@ -4,33 +4,6 @@ type Price = Instrument & { price: number; observedAt: string; source: 'Yahoo Fi
 const allowedOrigins = new Set(['https://joseburg.github.io', 'http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:3000'])
 const quoteCache = new Map<string, { market: Price; expires: number }>()
 const cacheTime = 5 * 60 * 1000
-type BankRate = { buy: number; sell: number; updatedAt: string }
-
-const bankSources = {
-  'santa-cruz': async (): Promise<BankRate> => {
-    const response = await fetch('https://bsc.com.do/graphql', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        operationName: 'GetCoins',
-        query: 'query GetCoins { coins { prefix price { buy sell } updatedAt } }',
-      }),
-      signal: AbortSignal.timeout(6000),
-    })
-    if (!response.ok) throw new Error('Banco no disponible.')
-    const body = await response.json()
-    const usd = body.data?.coins?.find((coin: { prefix?: string }) => coin.prefix === 'USD')
-    const buy = Number(usd?.price?.buy)
-    const sell = Number(usd?.price?.sell)
-    const updated = Date.parse(usd?.updatedAt)
-    if (!Number.isFinite(buy) || buy <= 0 || !Number.isFinite(sell) || sell < buy || !Number.isFinite(updated)) {
-      throw new Error('El banco no devolvió una tasa válida.')
-    }
-    return { buy, sell, updatedAt: new Date(updated).toISOString() }
-  },
-}
-
-const bankRates = new Map<string, { rate: BankRate; expires: number }>()
 
 function instruments(value: unknown): Instrument[] {
   if (!Array.isArray(value) || !value.length || value.length > 20) throw new Error('Indica entre 1 y 20 símbolos.')
@@ -78,7 +51,7 @@ Deno.serve(async request => {
   const origin = request.headers.get('Origin')
   const headers = new Headers({
     'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Cache-Control': 'no-store',
     Vary: 'Origin',
   })
@@ -86,20 +59,6 @@ Deno.serve(async request => {
   const reply = (status: number, body: unknown) => Response.json(body, { status, headers })
   if (origin && !allowedOrigins.has(origin)) return reply(403, { error: 'Origen no autorizado.' })
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
-  // This route serves the bank's public rates without reading user data.
-  if (request.method === 'GET') {
-    const bank = new URL(request.url).searchParams.get('bank') ?? ''
-    if (!Object.hasOwn(bankSources, bank)) return reply(404, { error: 'Banco no disponible.' })
-    const cached = bankRates.get(bank)
-    if (cached && cached.expires > Date.now()) return reply(200, cached.rate)
-    try {
-      const rate = await bankSources[bank as keyof typeof bankSources]()
-      bankRates.set(bank, { rate, expires: Date.now() + cacheTime })
-      return reply(200, rate)
-    } catch {
-      return reply(503, { error: 'No se pudo consultar la tasa del banco.' })
-    }
-  }
   if (request.method !== 'POST') return reply(405, { error: 'Método no permitido.' })
 
   const auth = request.headers.get('Authorization')
