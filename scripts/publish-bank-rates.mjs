@@ -1,10 +1,10 @@
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 
 const bank = 'santa-cruz'
 const publishedUrl = 'https://joseburg.github.io/finanzas/bank-rates.json'
 
 async function fetchJson(url, options) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(8000) })
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(18000) })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.json()
 }
@@ -29,17 +29,19 @@ async function santaCruz() {
   return { ...rate, updatedAt: new Date(rate.updatedAt).toISOString(), checkedAt: new Date().toISOString() }
 }
 
-let bankRates = {}
+let rate
 try {
-  bankRates = { [bank]: await santaCruz() }
+  rate = await santaCruz()
 } catch (error) {
   console.warn(`No se pudo actualizar la tasa de Banco Santa Cruz: ${error.message}`)
   try {
     const previous = (await fetchJson(publishedUrl, { cache: 'no-cache' }))[bank]
-    if (valid(previous)) bankRates = { [bank]: { ...previous, stale: true } }
+    if (valid(previous) && Number.isFinite(Date.parse(previous.checkedAt))) rate = previous
   } catch {
     console.warn('No hay una tasa anterior disponible en Pulso.')
   }
+  rate ??= JSON.parse(await readFile(new URL('./santa-cruz-rate.json', import.meta.url), 'utf8'))
+  rate = { ...rate, stale: true }
 }
 
-await writeFile(new URL('../dist/bank-rates.json', import.meta.url), JSON.stringify(bankRates) + '\n')
+await writeFile(new URL('../dist/bank-rates.json', import.meta.url), JSON.stringify({ [bank]: rate }) + '\n')

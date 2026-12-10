@@ -35,6 +35,8 @@ jobs:
           PAGES_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           PAGES_SUPABASE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - run: node scripts/publish-bank-rates.mjs
+        env:
+          NODE_USE_ENV_PROXY: '1'
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
