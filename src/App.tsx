@@ -261,7 +261,7 @@ export function App() {
       </main>
     </div>
     <button className="button primary movement-fab" type="button" aria-label="Nuevo movimiento" title="Nuevo movimiento" aria-haspopup="dialog"
-      disabled={loading || Boolean(cloudError)} onClick={() => setModal({ type: 'move-picker' })}><Plus size={27} strokeWidth={2.4} aria-hidden="true" /></button>
+      disabled={loading || Boolean(cloudError)} onClick={() => setModal({ type: 'move-picker' })}><Plus size={30} strokeWidth={2.4} aria-hidden="true" /></button>
     {modal?.type === 'move-picker' && <MovementPicker onClose={close} onChoose={accountActions.addMovement} />}
     {modal?.type === 'position-import' && <PositionImport state={state} commit={commit} onClose={close} />}
     {modal?.type === 'move' && <MovementForm state={state} config={modal.config} commit={commit} onClose={close} onDelete={deleteRecord} />}

@@ -75,8 +75,8 @@ small, .muted { color: var(--muted); }
 .negative { color: var(--negative); }
 .no-wrap { white-space: nowrap; }
 .app {
-  --movement-fab-size: 58px;
-  --movement-fab-inset: 24px;
+  --movement-fab-size: 66px;
+  --movement-fab-inset: 32px;
   --movement-fab-bottom: calc(var(--movement-fab-inset) + env(safe-area-inset-bottom, 0px));
   min-height: 100dvh;
   display: flex;
@@ -388,7 +388,7 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
   .topbar, .content { padding-left: 17px; padding-right: 17px; }
 }
 @media (max-width: 640px) {
-  .app { --movement-fab-size: 52px; --movement-fab-inset: 16px; }
+  .app { --movement-fab-size: 60px; --movement-fab-inset: 24px; }
   .topbar { min-height: 55px; padding: 7px 10px; gap: 5px; }
   .top-actions, .breadcrumb { gap: 5px; }
   .currency-select select { width: 57px; font-size: 10px; padding: 4px; min-height: 34px; }
