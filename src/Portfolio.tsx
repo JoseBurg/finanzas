@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Bitcoin, BriefcaseBusiness, CarFront, ChartNoAxesCombined, ChevronRight, Coins, Edit3, HandCoins, House, Landmark, Plus, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Bitcoin, BriefcaseBusiness, CarFront, ChartNoAxesCombined, ChevronRight, Coins, Edit3, HandCoins, House, Landmark, Plus, RefreshCw, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Line, LineChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { balances, convert, dailyYield, dayLabel, debtSchedule, debtTotals, money, numberText, positionCost, positionValue, quoteFor, rateFor, today, upcoming } from './finance'
@@ -71,6 +71,8 @@ interface PortfolioProps extends AccountActions {
   month: string
   setMonth: (month: string) => void
   price: (a: Account) => void
+  onImport: () => void
+  market: { available: boolean; busy: boolean; message?: string; refresh: () => Promise<void> }
   viewMovement: (movement: Movement) => void
 }
 
@@ -115,7 +117,7 @@ function PortfolioSummary({ state, currency, editAccount, openAccount, add }: Pi
   </>
 }
 
-export function Portfolio({ state, currency, month, setMonth, addAccount, editAccount, addMovement, price, viewMovement }: PortfolioProps) {
+export function Portfolio({ state, currency, month, setMonth, addAccount, editAccount, addMovement, price, viewMovement, market, onImport }: PortfolioProps) {
   const [kind, setKind] = useState<PortfolioView>('summary')
   const [selected, setSelected] = useState('')
   const [choosing, setChoosing] = useState(false)
@@ -134,7 +136,13 @@ export function Portfolio({ state, currency, month, setMonth, addAccount, editAc
     }
   }
   return <>
-    <PageHeading title="Inversiones y patrimonio" subtitle="Consulta tus inversiones, préstamos a terceros y bienes en un solo lugar." actions={<Add onClick={openAdd}>Agregar activo</Add>} />
+    <PageHeading title="Inversiones y patrimonio" subtitle="Consulta tus inversiones, préstamos a terceros y bienes en un solo lugar." actions={<>
+      {market.available && <button type="button" className="button secondary" disabled={market.busy} onClick={() => void market.refresh()}><RefreshCw size={16} />{market.busy ? 'Actualizando…' : 'Actualizar precios'}</button>}
+      {state.accounts.some(a => a.kind === 'stock' || a.kind === 'crypto') || kind === 'summary' || kind === 'stock' || kind === 'crypto'
+        ? <button type="button" className="button secondary" onClick={onImport}>Importar posiciones</button> : null}
+      <Add onClick={openAdd}>Agregar activo</Add>
+    </>} />
+    {market.message && <div className="notice" role="status">{market.message}</div>}
     <div className="section-toolbar"><Tabs value={kind} values={tabs} set={setKind} /></div>
     {kind === 'summary' && <PortfolioSummary state={state} currency={currency} editAccount={editAccount} openAccount={openPosition} add={openAdd} />}
     {(kind === 'stock' || kind === 'crypto' || kind === 'asset') && <Panel title={tabs.find(([tab]) => tab === kind)?.[1]} subtitle="Valores según la última valoración registrada.">
@@ -143,6 +151,10 @@ export function Portfolio({ state, currency, month, setMonth, addAccount, editAc
         const cost = positionCost(a)
         const gain = value - cost
         const quote = quoteFor(state, a.id)
+        const current = quote?.price ?? a.cost
+        const marketTime = quote?.market && new Intl.DateTimeFormat('es-DO', {
+          dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Santo_Domingo',
+        }).format(new Date(quote.market.observedAt))
         const Icon = a.assetType === 'Vehículo' ? CarFront : a.assetType === 'Vivienda' ? House : icons[kind]
         const custom = kind === 'asset'
         return <article className="account-card position-card" key={a.id}>
@@ -150,14 +162,15 @@ export function Portfolio({ state, currency, month, setMonth, addAccount, editAc
             <button type="button" className="icon-button" onClick={() => editAccount(a)} aria-label={`Editar ${a.name}`}><Edit3 size={16} /></button></div>
           <h3>{a.ticker ? `${a.ticker} · ${a.name}` : a.name}</h3>
           <p>{custom ? a.assetType : `${numberText(a.quantity ?? 0, 8)} unidades`} · {a.currency}</p>
-          <strong>{money(value, a.currency, 2)}</strong>
+          <strong>{current === undefined ? 'Sin cotización' : money(value, a.currency, 2)}</strong>
           <dl className="detail-grid">
-            <div><dt>{custom ? 'Costo de adquisición' : 'Costo promedio'}</dt><dd>{a.cost === undefined ? '—' : money(a.cost * 100, a.currency, 2)}</dd></div>
-            {!custom && <div><dt>Precio de mercado</dt><dd>{money((quote?.price ?? a.cost ?? 0) * 100, a.currency, 2)}</dd></div>}
-            <div><dt>Ganancia o pérdida</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{a.cost === undefined ? '—' : money(gain, a.currency, 2)}</dd></div>
-            {!custom && <div><dt>Rendimiento</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{cost > 0 ? `${numberText(gain / cost * 100, 2)}%` : '—'}</dd></div>}
+            <div><dt>{custom ? 'Costo de adquisición' : a.costEstimated ? 'Costo promedio estimado' : 'Costo promedio'}</dt><dd>{a.cost === undefined ? '—' : money(a.cost * 100, a.currency, a.cost < 1 ? 6 : 2)}</dd></div>
+            {!custom && <div><dt>Precio de mercado</dt><dd>{current === undefined ? '—' : money(current * 100, a.currency, current < 1 ? 8 : 2)}</dd></div>}
+            <div><dt>Ganancia o pérdida</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{a.cost === undefined || current === undefined ? '—' : money(gain, a.currency, 2)}</dd></div>
+            {!custom && <div><dt>Rendimiento</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{cost > 0 && current !== undefined ? `${numberText(gain / cost * 100, 2)}%` : '—'}</dd></div>}
           </dl>
-          {quote && <p>Valoración del {quote.date}</p>}
+          {quote?.market ? <p className="market-attribution">{quote.market.source} · {marketTime}</p>
+            : quote ? <p>Valoración manual del {quote.date}</p> : current !== undefined ? <p>Valor al costo de compra</p> : null}
           <button type="button" className="button secondary" onClick={() => price(a)}>Valoraciones</button>
         </article>
       })}</div> : <Empty text="Aún no tienes activos de este tipo." action={<Add onClick={openAdd}>Agregar activo</Add>} />}

@@ -153,6 +153,7 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
 export function AccountForm({ state, kind, existing, preset, commit, onClose, onDelete }: { state: Finance; kind: AccountKind; existing?: Account; preset?: string; commit: Commit; onClose: Close; onDelete: Delete }) {
   const { error, setError, busy, save } = useSave(commit, onClose)
   const [currency, setCurrency] = useState<Currency>(existing?.currency ?? (kind === 'stock' || kind === 'crypto' ? 'USD' : 'DOP'))
+  const [autoPrice, setAutoPrice] = useState(existing?.marketAuto ?? true)
   const [interestType, setInterestType] = useState(existing?.monthlyInterest !== undefined ? 'fixed' : 'rate')
   const [assetClass, setAssetClass] = useState<AssetClass>(existing?.assetClass ?? (preset === 'Otra inversión' ? 'investment' : 'property'))
   const priorOpening = state.journal.find(m => m.kind === 'opening' && m.to === existing?.id)
@@ -168,7 +169,13 @@ export function AccountForm({ state, kind, existing, preset, commit, onClose, on
     if (kind === 'card') Object.assign(account, { limit: amount(data.get('limit')), cut: n(data, 'cut'), due: n(data, 'due') })
     if (kind === 'debt') Object.assign(account, { apr: n(data, 'apr'), term: n(data, 'term'), installment: amount(data.get('installment')) })
     if (kind === 'yield') account.apr = n(data, 'apr')
-    if (isSecurity(account)) Object.assign(account, { ticker: value(data, 'ticker').toUpperCase(), cost: n(data, 'cost'), quantity: n(data, 'quantity') })
+    if (isSecurity(account)) {
+      account.ticker = value(data, 'ticker').toUpperCase()
+      account.cost = optional(data, 'cost') ? n(data, 'cost') : undefined
+      account.costEstimated = account.cost !== undefined && data.get('costEstimated') === 'on'
+      account.quantity = n(data, 'quantity')
+      account.marketAuto = currency === 'USD' && autoPrice
+    }
     if (kind === 'loan') Object.assign(account, { due: n(data, 'due'), ...(interestType === 'fixed'
       ? { monthlyInterest: amount(data.get('monthlyInterest')) } : { monthlyRate: n(data, 'monthlyRate') }) })
     if (isSecurity(account) && !account.ticker) return setError('Introduce el ticker o símbolo del activo.')
@@ -190,11 +197,12 @@ export function AccountForm({ state, kind, existing, preset, commit, onClose, on
       const balanceError = validateBalances(next)
       if (balanceError) return setError(balanceError)
     } else {
-      const price = n(data, 'price')
-      const quote = { account: id, date: today(), price }
-      const valued = { ...next, quotes: replace(state.quotes, quote, row => row.account === id && row.date === quote.date) }
-      if (!Number.isSafeInteger(positionValue(valued, account)) || !Number.isSafeInteger(positionCost(account))) return setError('El valor del activo excede la precisión permitida.')
-      if (price !== priorPrice || !priorQuote) next.quotes = valued.quotes
+      if (optional(data, 'price')) {
+        const price = n(data, 'price')
+        const quote = { account: id, date: today(), price }
+        if (price !== priorPrice || !priorQuote) next.quotes = replace(state.quotes, quote, row => row.account === id && row.date === quote.date)
+      }
+      if (!Number.isSafeInteger(positionValue(next, account)) || !Number.isSafeInteger(positionCost(account))) return setError('El valor del activo excede la precisión permitida.')
     }
     void save(next, existing ? 'Registro actualizado.' : 'Registro creado.')
   }
@@ -220,8 +228,10 @@ export function AccountForm({ state, kind, existing, preset, commit, onClose, on
       {(kind === 'stock' || kind === 'crypto') && <>
         <Field label="Ticker o símbolo"><input name="ticker" required maxLength={16} defaultValue={existing?.ticker} /></Field>
         <Field label="Cantidad"><Numeric name="quantity" min={0.00000001} step="any" value={existing?.quantity} required /></Field>
-        <Field label="Costo promedio por unidad"><Numeric name="cost" step="any" value={existing?.cost} required /></Field>
-        <Field label="Precio de mercado por unidad"><Numeric name="price" step="any" value={priorPrice} required /></Field>
+        <Field label="Costo promedio por unidad (opcional)"><Numeric name="cost" step="any" value={existing?.cost} /></Field>
+        <Field label={currency === 'USD' && autoPrice ? 'Precio manual de respaldo (opcional)' : 'Precio de mercado por unidad'}><Numeric name="price" step="any" value={priorPrice} required={currency !== 'USD' || !autoPrice} /></Field>
+        <label className="check-row wide"><input name="costEstimated" type="checkbox" defaultChecked={existing?.costEstimated} />Costo promedio estimado</label>
+        {currency === 'USD' && <label className="check-row wide"><input type="checkbox" checked={autoPrice} onChange={event => setAutoPrice(event.target.checked)} />Actualizar precio desde la web</label>}
       </>}
       {kind === 'asset' && <>
         <Field label="Clasificación"><Select value={assetClass} onChange={e => setAssetClass(e.target.value as AssetClass)}><option value="investment">Otra inversión</option><option value="property">Bien patrimonial</option></Select></Field>

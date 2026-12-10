@@ -46,3 +46,11 @@ Las tablas `pulso_*` usan RLS y claves foráneas por titular. `pulso_save` compr
 - Eliminar una regla conserva los movimientos confirmados. Eliminar un movimiento confirmado libera su partida para volver a registrarla.
 
 - **Calendario** separa pagos y gastos, ingresos y transferencias. Las partidas fijas confirmadas se consultan en su fecha programada y quedan fuera del semáforo. Para tarjetas, el calendario estima el saldo por corte con los movimientos registrados y aplica los pagos a los cortes más antiguos. Las cuotas sin partida fija y los intereses por cobrar son proyecciones.
+
+## Cotizaciones en USD
+
+La función `pulso-quotes` de Supabase consulta Yahoo Finance para acciones y ETFs y Coinbase para criptomonedas. Despliega el código de `supabase/functions/pulso-quotes/` en el mismo proyecto que usa Pulso. La función valida la sesión con Supabase Auth y envía únicamente el tipo y el símbolo a los proveedores. Si usas otro dominio, ajusta sus orígenes permitidos.
+
+Pulso consulta precios al abrir la app con una sesión activa y cada 15 minutos mientras la pestaña está visible. La opción **Actualizar precios** también permite consultar manualmente. Cada precio indica su fuente y fecha. Las valoraciones web se usan para la vista actual y las valoraciones manuales se conservan como respaldo e historial. Para usar solo precios manuales en una posición, desmarca **Actualizar precio desde la web** al editarla.
+
+**Importar posiciones** permite registrar varias acciones y criptomonedas en USD. La vista de revisión conserva las cantidades decimales, deja en blanco los costos desconocidos y omite las coincidencias con el mismo intermediario.

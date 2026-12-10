@@ -19,8 +19,10 @@ export interface Account {
   term?: number
   installment?: number
   ticker?: string
+  marketAuto?: boolean
   quantity?: number
   cost?: number
+  costEstimated?: boolean
   monthlyRate?: number
   monthlyInterest?: number
   assetClass?: AssetClass
@@ -77,10 +79,13 @@ export interface Target {
   amount: number
 }
 
+export type MarketSource = 'Yahoo Finance' | 'Coinbase'
+
 export interface Quote {
   account: string
   date: string
   price: number
+  market?: { source: MarketSource; observedAt: string }
 }
 
 export interface Rate {

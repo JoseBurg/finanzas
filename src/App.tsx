@@ -7,6 +7,9 @@ import { Budget } from './Budget'
 import { Calendar } from './Calendar'
 import type { CalendarItem } from './schedule'
 import { Dashboard } from './Dashboard'
+import { PositionImport } from './PositionImport'
+import { applyMarketPrices } from './market'
+import { useMarketPrices } from './use-market-prices'
 import { Debts, Portfolio } from './Portfolio'
 import { AccountForm, CategoryForm, DeleteDialog, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
 import type { Commit, MoveConfig } from './forms'
@@ -40,6 +43,7 @@ type Modal =
   | { type: 'delete'; target: DeleteTarget }
   | { type: 'profile' }
   | { type: 'auth' }
+  | { type: 'position-import' }
   | { type: 'help' }
 
 function sectionFromHash(): Section {
@@ -116,6 +120,8 @@ function useFinance() {
 
 export function App() {
   const { state, session, loading, cloudError, refresh, store } = useFinance()
+  const market = useMarketPrices(state.accounts, session?.user.id)
+  const valued = applyMarketPrices(state, market.prices, today())
   const [section, setSection] = useState<Section>(sectionFromHash)
   const [month, setMonth] = useState(() => monthOf(today()))
   const [currency, setCurrency] = useState<Currency>(() => localStorage.getItem('pulso-currency') === 'USD' ? 'USD' : 'DOP')
@@ -226,7 +232,7 @@ export function App() {
         {loading ? <div className="notice">Cargando datos…</div> : cloudError ? <Panel title="No se pudieron cargar tus datos">
           <p className="muted">{cloudError}</p><button className="button secondary" type="button" onClick={refresh}><RefreshCw size={16} />Actualizar datos</button>
         </Panel> : <>
-          {section === 'resumen' && <Dashboard state={state} currency={currency} month={month} setMonth={setMonth} openMovements={() => go('movimientos')} openCalendar={() => go('calendario')} viewMovement={viewMovement} />}
+          {section === 'resumen' && <Dashboard state={valued} currency={currency} month={month} setMonth={setMonth} openMovements={() => go('movimientos')} openCalendar={() => go('calendario')} viewMovement={viewMovement} />}
           {section === 'movimientos' && <Journal state={state} month={month} setMonth={setMonth} view={viewMovement} />}
           {section === 'cuentas' && <Accounts state={state} currency={currency} {...accountActions} />}
           {section === 'presupuesto' && <Budget state={state} currency={currency} month={month} setMonth={setMonth}
@@ -237,13 +243,14 @@ export function App() {
           {section === 'calendario' && <Calendar state={state} month={month} setMonth={setMonth}
             onNewRule={() => setModal({ type: 'rule' })} onOpen={openCalendarItem} />}
           {section === 'deudas' && <Debts state={state} {...accountActions} viewMovement={viewMovement} />}
-          {section === 'inversiones' && <Portfolio state={state} currency={currency} month={month} setMonth={setMonth} {...accountActions} price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
+          {section === 'inversiones' && <Portfolio state={valued} market={market} onImport={() => setModal({ type: 'position-import' })} currency={currency} month={month} setMonth={setMonth} {...accountActions} price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
           {section === 'configuracion' && <Preferences state={state} openRate={() => setModal({ type: 'price' })}
             openCategory={existing => setModal({ type: 'category', existing })} rate={currentRate}
             accountAction={supabase ? <button type="button" className="button secondary" onClick={openProfile}>{session ? <CircleUserRound size={17} /> : <LogIn size={16} />}{session ? 'Mi cuenta' : 'Iniciar sesión'}</button> : undefined} />}
         </>}
       </main>
     </div>
+    {modal?.type === 'position-import' && <PositionImport state={state} commit={commit} onClose={close} />}
     {modal?.type === 'move' && <MovementForm state={state} config={modal.config} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'show' && <MovementDetail state={state} movement={modal.movement} onClose={close} onEdit={() => editMovement(modal.movement)} onDelete={deleteRecord} />}
     {modal?.type === 'account' && <AccountForm state={state} kind={modal.kind} existing={modal.existing} preset={modal.preset} commit={commit} onClose={close} onDelete={deleteRecord} />}

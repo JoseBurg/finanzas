@@ -514,3 +514,7 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
   .calendar-mini-list { display: none; }
   .calendar-mobile-dots { display: flex; justify-content: center; gap: 3px; }
 }
+
+textarea { width: 100%; padding: 8px; color: var(--ink); background: var(--panel); border: 1px solid var(--border); border-radius: 7px; resize: vertical; font: inherit; }
+.position-import-preview { max-height: 365px; margin: 10px 0; }
+.position-card .market-attribution { color: var(--accent); }

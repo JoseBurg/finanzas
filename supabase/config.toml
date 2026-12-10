@@ -1,0 +1,4 @@
+project_id = "pulso-financiero"
+
+[functions.pulso-quotes]
+verify_jwt = false
