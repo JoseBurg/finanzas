@@ -93,12 +93,8 @@ function PortfolioSummary({ state, currency, editAccount, openAccount, add }: Pi
   const counts = { investment: rows.filter(row => !row.property).length, property: rows.filter(row => row.property).length }
   return <>
     <div className="portfolio-metrics">
-      <div className="metric worth-card">
-        <span className="worth-orbit orbit-a" /><span className="worth-orbit orbit-b" /><span className="worth-orbit orbit-c" />
-        <span className="metric-icon"><BriefcaseBusiness size={19} /></span><span className="metric-title">Valor total del portafolio</span>
-        <strong>{money(investment + property, currency, 2)}</strong>
-        <div className="metric-foot">{rows.length} {rows.length === 1 ? 'activo registrado' : 'activos registrados'}</div>
-      </div>
+      <Metric featured title="Valor total del portafolio" value={money(investment + property, currency, 2)} icon={<BriefcaseBusiness size={19} />}
+        foot={`${rows.length} ${rows.length === 1 ? 'activo registrado' : 'activos registrados'}`} />
       <Metric title="Inversiones y préstamos" value={money(investment, currency, 2)} icon={<ChartNoAxesCombined size={19} />} foot={`${counts.investment} ${counts.investment === 1 ? 'posición financiera' : 'posiciones financieras'}`} />
       <Metric title="Bienes patrimoniales" value={money(property, currency, 2)} icon={<House size={19} />} color="lilac" foot={`${counts.property} ${counts.property === 1 ? 'bien registrado' : 'bienes registrados'}`} />
     </div>
@@ -146,7 +142,7 @@ export function Portfolio({ state, currency, month, setMonth, addAccount, editAc
     <div className="section-toolbar"><Tabs value={kind} values={tabs} set={setKind} /></div>
     {kind === 'summary' && <PortfolioSummary state={state} currency={currency} editAccount={editAccount} openAccount={openPosition} add={openAdd} />}
     {(kind === 'stock' || kind === 'crypto' || kind === 'asset') && <Panel title={tabs.find(([tab]) => tab === kind)?.[1]} subtitle="Valores según la última valoración registrada.">
-      {positions.length ? <div className="account-grid">{positions.map(a => {
+      {positions.length ? <div className="account-grid compact-account-grid">{positions.map(a => {
         const value = positionValue(state, a)
         const cost = positionCost(a)
         const gain = value - cost
@@ -158,10 +154,11 @@ export function Portfolio({ state, currency, month, setMonth, addAccount, editAc
         const Icon = a.assetType === 'Vehículo' ? CarFront : a.assetType === 'Vivienda' ? House : icons[kind]
         const custom = kind === 'asset'
         return <article className="account-card position-card" key={a.id}>
-          <div className="account-top"><span className={`metric-icon ${kind === 'crypto' ? 'sand' : 'blue'}`}><Icon size={19} /></span>
-            <button type="button" className="icon-button" onClick={() => editAccount(a)} aria-label={`Editar ${a.name}`}><Edit3 size={16} /></button></div>
-          <h3>{a.ticker ? `${a.ticker} · ${a.name}` : a.name}</h3>
-          <p>{custom ? a.assetType : `${numberText(a.quantity ?? 0, 8)} unidades`} · {a.currency}</p>
+          <header className="account-card-header">
+            <span className={`metric-icon ${kind === 'crypto' ? 'sand' : 'blue'}`} aria-hidden="true"><Icon size={19} /></span>
+            <div><h3>{a.ticker ? `${a.ticker} · ${a.name}` : a.name}</h3><p>{custom ? a.assetType : `${numberText(a.quantity ?? 0, 8)} unidades`} · {a.currency}</p></div>
+            <button type="button" className="icon-button compact" onClick={() => editAccount(a)} aria-label={`Editar ${a.name}`}><Edit3 size={16} /></button>
+          </header>
           <strong>{current === undefined ? 'Sin cotización' : money(value, a.currency, 2)}</strong>
           <dl className="detail-grid">
             <div><dt>{custom ? 'Costo de adquisición' : a.costEstimated ? 'Costo promedio estimado' : 'Costo promedio'}</dt><dd>{a.cost === undefined ? '—' : money(a.cost * 100, a.currency, a.cost < 1 ? 6 : 2)}</dd></div>
@@ -169,9 +166,11 @@ export function Portfolio({ state, currency, month, setMonth, addAccount, editAc
             <div><dt>Ganancia o pérdida</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{a.cost === undefined || current === undefined ? '—' : money(gain, a.currency, 2)}</dd></div>
             {!custom && <div><dt>Rendimiento</dt><dd className={gain >= 0 ? 'positive' : 'negative'}>{cost > 0 && current !== undefined ? `${numberText(gain / cost * 100, 2)}%` : '—'}</dd></div>}
           </dl>
-          {quote?.market ? <p className="market-attribution">{quote.market.source} · {marketTime}</p>
-            : quote ? <p>Valoración manual del {quote.date}</p> : current !== undefined ? <p>Valor al costo de compra</p> : null}
-          <button type="button" className="button secondary" onClick={() => price(a)}>Valoraciones</button>
+          <footer className="position-card-footer">
+            {quote?.market ? <p className="market-attribution">{quote.market.source} · {marketTime}</p>
+              : quote ? <p>Valoración manual del {quote.date}</p> : current !== undefined ? <p>Valor al costo de compra</p> : null}
+            <button type="button" className="button secondary" onClick={() => price(a)}>Valoraciones</button>
+          </footer>
         </article>
       })}</div> : <Empty text="Aún no tienes activos de este tipo." action={<Add onClick={openAdd}>Agregar activo</Add>} />}
     </Panel>}

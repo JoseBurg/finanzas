@@ -1,9 +1,9 @@
 import { ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, CreditCard, House, MoreHorizontal, PiggyBank, Plus, ShoppingBag, Wallet, X } from 'lucide-react'
 import { cloneElement, useEffect, useId, useRef } from 'react'
 import type { PropsWithChildren, ReactElement, ReactNode, SelectHTMLAttributes } from 'react'
-import { accountFor, addMonths, dayLabel, money, movementCurrency, today } from './finance'
+import { accountFor, addMonths, dayLabel, journalEffects, money, movementCurrency, today } from './finance'
 import { movementLabels } from './model'
-import type { Currency, Finance, Movement } from './model'
+import type { Account, Currency, Finance, Movement } from './model'
 
 export function PageHeading({ title, subtitle, actions }: { title: string; subtitle: string; actions?: ReactNode }) {
   return <div className="page-heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="heading-actions">{actions}</div>}</div>
@@ -31,8 +31,12 @@ export function Panel({ title, subtitle, action, children, className = '' }: Pro
   return <section className={`panel ${className}`}>{title && <div className="panel-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>}{children}</section>
 }
 
-export function Metric({ title, value, foot, icon, color = 'green' }: { title: string; value: string; foot: ReactNode; icon: ReactNode; color?: string }) {
-  return <div className="metric panel"><span className={`metric-icon ${color}`}>{icon}</span><span className="metric-title">{title}</span><strong>{value}</strong><div className="metric-foot">{foot}</div></div>
+export function Metric({ title, value, foot, icon, color = 'green', featured = false }: { title: string; value: string; foot: ReactNode; icon: ReactNode; color?: string; featured?: boolean }) {
+  return <div className={`metric ${featured ? 'worth-card' : 'panel'}`}>
+    {featured && <><span className="worth-orbit orbit-a" /><span className="worth-orbit orbit-b" /><span className="worth-orbit orbit-c" /></>}
+    <div className="metric-heading"><span className={`metric-icon ${featured ? '' : color}`} aria-hidden="true">{icon}</span><span className="metric-title">{title}</span></div>
+    <strong>{value}</strong><div className="metric-foot">{foot}</div>
+  </div>
 }
 
 export function Empty({ text, action }: { text: string; action?: ReactNode }) {
@@ -97,16 +101,22 @@ export function MovementIcon({ movement }: { movement: Movement }) {
   return <span className="movement-icon blue"><ArrowLeftRight size={17} /></span>
 }
 
-export function MovementList({ movements, state, onView }: { movements: Movement[]; state: Finance; onView?: (m: Movement) => void }) {
-  if (!movements.length) return <Empty text="No hay movimientos en este período." />
+const historyDate = new Intl.DateTimeFormat('es-DO', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+export function MovementList({ movements, state, onView, account }: { movements: Movement[]; state: Finance; onView?: (m: Movement) => void; account?: Account }) {
+  if (!movements.length) return <Empty text={account ? 'No se encontraron movimientos para esta cuenta.' : 'No hay movimientos en este período.'} />
   return <div className="table-scroll"><table className="movement-table">
     <thead><tr><th>Movimiento</th><th>Categoría</th><th>Fecha</th><th className="text-right">Importe</th>{onView && <th aria-label="Detalle" />}</tr></thead>
     <tbody>{movements.map(m => {
       const category = state.categories.find(c => c.id === m.category)
-      const cashFlow = m.kind === 'expense' ? 'down' : m.kind === 'income' ? 'up' : ''
-      return <tr key={m.id}><td><div className="movement-name"><MovementIcon movement={m} /><div><strong>{m.name}</strong><small>{accountFor(state, m.from ?? m.to)?.name}</small></div></div></td>
-        <td>{category?.name ?? movementLabels[m.kind]}</td><td className="no-wrap">{dayLabel(m.date)}</td>
-        <td className={`text-right no-wrap ${cashFlow === 'up' ? 'positive' : ''}`}><strong>{cashFlow === 'up' ? '+' : cashFlow === 'down' ? '−' : ''}{money(Math.abs(m.amount), movementCurrency(state, m), 2)}</strong></td>
+      const impact = account ? journalEffects(m).find(effect => effect.id === account.id)?.delta ?? 0 : undefined
+      const sign = impact !== undefined ? Math.sign(impact) : m.kind === 'expense' ? -1 : m.kind === 'income' ? 1 : 0
+      const related = account ? (m.from === account.id ? m.to : m.from) : m.from ?? m.to
+      const relatedName = accountFor(state, related)?.name
+      return <tr key={m.id}><td><div className="movement-name"><MovementIcon movement={m} /><div><strong>{m.name}</strong>{relatedName && <small>{relatedName}</small>}</div></div></td>
+        <td>{category?.name ?? movementLabels[m.kind]}</td>
+        <td className="no-wrap">{account ? historyDate.format(new Date(`${m.date}T12:00:00Z`)) : dayLabel(m.date)}</td>
+        <td className={`text-right no-wrap ${sign > 0 ? 'positive' : ''}`}><strong>{sign > 0 ? '+' : sign < 0 ? '−' : ''}{money(Math.abs(impact ?? m.amount), account?.currency ?? movementCurrency(state, m), 2)}</strong></td>
         {onView && <td className="text-right"><button type="button" className="icon-button compact" onClick={() => onView(m)} aria-label={`Ver ${m.name}`}><MoreHorizontal size={18} /></button></td>}
       </tr>
     })}</tbody>

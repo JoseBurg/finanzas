@@ -2,7 +2,7 @@ import { Activity, ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, 
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Accounts } from './Accounts'
+import { AccountHistory, Accounts } from './Accounts'
 import { Budget } from './Budget'
 import { Calendar } from './Calendar'
 import type { CalendarItem } from './schedule'
@@ -13,7 +13,7 @@ import { useMarketPrices } from './use-market-prices'
 import { Debts, Portfolio } from './Portfolio'
 import { AccountForm, CategoryForm, DeleteDialog, MovementDetail, MovementForm, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
 import type { Commit, MoveConfig } from './forms'
-import { monthOf, numberText, rateFor, today } from './finance'
+import { isCash, monthOf, numberText, rateFor, today } from './finance'
 import type { Account, AccountKind, Category, Currency, Finance, Movement, Occurrence, Rule } from './model'
 import { emptyFinance, movementLabels } from './model'
 import type { DeleteTarget } from './records'
@@ -46,8 +46,14 @@ type Modal =
   | { type: 'position-import' }
   | { type: 'help' }
 
-function sectionFromHash(): Section {
-  return sections.find(item => location.hash === `#/${item.id}`)?.id ?? 'resumen'
+function routeFromHash(): { section: Section; accountId?: string } {
+  const hash = location.hash
+  const account = /^#\/cuentas\/([^/]+)\/historial$/.exec(hash)
+  if (account) {
+    try { return { section: 'cuentas', accountId: decodeURIComponent(account[1]) } }
+    catch { return { section: 'cuentas' } }
+  }
+  return { section: sections.find(item => hash === `#/${item.id}`)?.id ?? 'resumen' }
 }
 
 function messageFrom(error: unknown) {
@@ -122,7 +128,8 @@ export function App() {
   const { state, session, loading, cloudError, refresh, store } = useFinance()
   const market = useMarketPrices(state.accounts, session?.user.id)
   const valued = applyMarketPrices(state, market.prices, today())
-  const [section, setSection] = useState<Section>(sectionFromHash)
+  const [{ section, accountId }, setRoute] = useState(routeFromHash)
+  const activeAccount = state.accounts.find(account => account.id === accountId && (isCash(account) || account.kind === 'card'))
   const [month, setMonth] = useState(() => monthOf(today()))
   const [currency, setCurrency] = useState<Currency>(() => localStorage.getItem('pulso-currency') === 'USD' ? 'USD' : 'DOP')
   const [dark, setDark] = useState(() => localStorage.getItem('pulso-theme') === 'dark')
@@ -130,7 +137,7 @@ export function App() {
   const [modal, setModal] = useState<Modal>()
   const [toast, setToast] = useState('')
   useEffect(() => {
-    const handler = () => { setSection(sectionFromHash()); setMobile(false) }
+    const handler = () => { setRoute(routeFromHash()); setMobile(false); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', handler)
     return () => window.removeEventListener('hashchange', handler)
   }, [])
@@ -144,7 +151,7 @@ export function App() {
     const id = window.setTimeout(() => setToast(''), 3500)
     return () => window.clearTimeout(id)
   }, [toast])
-  const go = (next: Section) => { location.hash = `/${next}`; setSection(next); setMobile(false); window.scrollTo(0, 0) }
+  const go = (next: Section) => { location.hash = `/${next}`; setRoute({ section: next }); setMobile(false); window.scrollTo(0, 0) }
   const close = () => setModal(undefined)
   const commit: Commit = async (next, notice) => {
     if (!await store(next)) return false
@@ -219,7 +226,9 @@ export function App() {
     <div className="workspace">
       <header className="topbar">
         <div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label="Abrir menú" onClick={() => setMobile(true)}><Menu size={21} /></button>
-          <span>Mi espacio</span><ChevronRight size={14} /><strong>{nav.name}</strong>
+          {activeAccount ? <>
+            <a href="#/cuentas">{nav.name}</a><ChevronRight size={14} /><strong className="account-breadcrumb">{activeAccount.name}</strong><ChevronRight size={14} /><span>Historial</span>
+          </> : <><span>Mi espacio</span><ChevronRight size={14} /><strong>{nav.name}</strong></>}
         </div>
         <div className="top-actions">
           {!session && <span className="badge demo-badge"><FlaskConical size={13} />Demostración</span>}
@@ -234,7 +243,8 @@ export function App() {
         </Panel> : <>
           {section === 'resumen' && <Dashboard state={valued} currency={currency} month={month} setMonth={setMonth} openMovements={() => go('movimientos')} openCalendar={() => go('calendario')} viewMovement={viewMovement} />}
           {section === 'movimientos' && <Journal state={state} month={month} setMonth={setMonth} view={viewMovement} />}
-          {section === 'cuentas' && <Accounts state={state} currency={currency} {...accountActions} />}
+          {section === 'cuentas' && (accountId ? <AccountHistory key={accountId} state={state} account={activeAccount} onView={viewMovement} />
+            : <Accounts state={state} currency={currency} {...accountActions} />)}
           {section === 'presupuesto' && <Budget state={state} currency={currency} month={month} setMonth={setMonth}
             newRule={() => setModal({ type: 'rule' })} editRule={existing => setModal({ type: 'rule', existing })}
             editItem={(rule, occurrence) => setModal({ type: 'occurrence', rule, month, occurrence })}

@@ -59,12 +59,8 @@ export function Dashboard({ state, currency, month, setMonth, openMovements, ope
     <PageHeading title="Resumen financiero" subtitle="Una vista clara de tu dinero y de cómo se mueve." actions={<><button className="button secondary" type="button" onClick={openCalendar}><CalendarDays size={16} />Calendario</button><PeriodPicker value={month} onChange={setMonth} /></>} />
     {(snapshot.missingRate || current.missingRate) && <div className="notice">La vista consolidada omite saldos o movimientos que no tienen una tasa USD/DOP para la fecha correspondiente.</div>}
     <div className="dashboard-metrics">
-      <div className="metric worth-card">
-        <span className="worth-orbit orbit-a" /><span className="worth-orbit orbit-b" /><span className="worth-orbit orbit-c" />
-        <span className="metric-icon"><Wallet size={19} /></span><span className="metric-title">Patrimonio neto</span>
-        <strong>{money(snapshot.net, currency)}</strong>
-        <div className="metric-foot"><span>Activos {money(snapshot.assets, currency)}</span><span className="worth-dot" /><span>Pasivos {money(snapshot.liabilities, currency)}</span></div>
-      </div>
+      <Metric featured title="Patrimonio neto" value={money(snapshot.net, currency)} icon={<Wallet size={19} />}
+        foot={<><span>Activos {money(snapshot.assets, currency)}</span><span className="worth-dot" /><span>Pasivos {money(snapshot.liabilities, currency)}</span></>} />
       <Metric title="Ingresos" value={money(current.income, currency)} icon={<ArrowDownLeft size={21} />} foot={trend(current.income, previous.income)} />
       <Metric title="Gastos" value={money(current.expense, currency)} icon={<ArrowUpRight size={21} />} color="peach" foot={trend(current.expense, previous.expense)} />
       <Metric title="Flujo neto" value={money(current.net, currency)} icon={<ChartNoAxesCombined size={19} />} color="lilac"

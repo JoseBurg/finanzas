@@ -147,7 +147,7 @@ small, .muted { color: var(--muted); }
 .three-metrics, .four-metrics, .portfolio-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
 .portfolio-metrics { grid-template-columns: 1.55fr repeat(2, minmax(0, 1fr)); }
 .four-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.metric { min-width: 0; position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 16px; min-height: 150px; }
+.metric { min-width: 0; position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 14px; min-height: 114px; }
 .metric-icon, .movement-icon { width: 35px; height: 35px; border-radius: 10px; display: inline-grid; place-items: center; flex: 0 0 auto; }
 .green { background: #e2edfc; color: #2b538a; }
 .peach { background: #faece4; color: #a34e38; }
@@ -159,7 +159,8 @@ small, .muted { color: var(--muted); }
 [data-theme="dark"] .lilac { background: #3c344d; color: #d5c6f1; }
 [data-theme="dark"] .blue { background: #303d51; color: #c0d1ed; }
 [data-theme="dark"] .sand { background: #463b25; color: #ebd7a7; }
-.metric-title { color: var(--muted); font-size: 11.5px; font-weight: 780; margin-top: 10px; }
+.metric-heading { display: flex; gap: 8px; align-items: center; max-width: 100%; }
+.metric-title { color: var(--muted); font-size: 11.5px; font-weight: 780; line-height: 1.3; overflow-wrap: anywhere; }
 .metric > strong { font-size: clamp(18px, 2.05vw, 30px); line-height: 1.22; margin: 3px 0 7px; font-weight: 870; letter-spacing: -.059em; overflow-wrap: anywhere; }
 .metric-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-top: auto; color: var(--muted); font-weight: 660; font-size: 9.5px; line-height: 1.4; }
 .metric-foot .trend { display: inline-flex; align-items: center; gap: 1px; font-weight: 850; }
@@ -229,22 +230,36 @@ td small { display: block; margin-top: 2px; font-size: 9.5px; }
 .summary-banner strong { font-size: 24px; font-weight: 900; letter-spacing: -.045em; }
 .summary-banner small { margin-left: auto; }
 .account-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
-.credit-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.compact-account-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .account-card { padding: 16px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
-.account-top { display: flex; align-items: center; justify-content: space-between; }
 .account-card h3 { margin: 9px 0 0; font-size: 15px; font-weight: 870; }
 .account-card p { margin: 2px 0 11px; font-size: 11.5px; color: var(--muted); }
 .account-card > strong, .settings-panel > strong { font-size: 21px; font-weight: 900; letter-spacing: -.045em; }
-.credit-account { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
-.credit-account-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.credit-account-header .metric-icon { width: 36px; height: 36px; }
-.credit-account-header h3, .credit-account-header p { overflow-wrap: anywhere; }
-.credit-account-header h3 { margin: 0; line-height: 1.3; }
-.credit-account-header p { margin: 1px 0 0; line-height: 1.3; }
-.credit-account .detail-grid { margin: 0; }
+.credit-account, .position-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.account-card-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.account-card-header .metric-icon { width: 36px; height: 36px; }
+.account-card-header h3, .account-card-header p { overflow-wrap: anywhere; }
+.account-card-header h3 { margin: 0; line-height: 1.3; }
+.account-card-header p { margin: 1px 0 0; line-height: 1.3; }
+.credit-account .detail-grid, .position-card .detail-grid { margin: 0; }
 .credit-account .progress { margin: 0 0 4px; }
-.credit-account-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: auto; }
-.credit-account-footer .button { margin-left: auto; padding-inline: 9px; }
+.credit-account-footer, .position-card-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: auto; }
+.credit-account-footer .button, .position-card-footer .button { margin-left: auto; padding-inline: 9px; }
+.account-card-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.account-name-link:hover, .breadcrumb a:hover { color: var(--accent); text-decoration: underline; }
+.breadcrumb .account-breadcrumb { max-width: min(28vw, 255px); text-overflow: ellipsis; overflow: hidden; }
+.savings-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.savings-group { padding: 12px; }
+.savings-group ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.savings-account { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.savings-account:last-child { border-bottom: 0; padding-bottom: 0; }
+.savings-account-name { flex: 1 1 68px; min-width: 0; overflow-wrap: anywhere; font-size: 12px; font-weight: 800; line-height: 1.4; }
+.savings-account-name small { display: block; font-size: 10px; font-weight: 600; margin-top: 2px; }
+.savings-balance { font-size: 12.5px; font-weight: 850; overflow-wrap: anywhere; }
+.savings-account .account-card-actions { margin-left: auto; }
+.position-card > strong { margin-top: 1px; line-height: 1.15; }
+.position-card .detail-grid { row-gap: 6px; }
+.position-card-footer p { flex: 1 1 95px; line-height: 1.35; margin: 0; overflow-wrap: anywhere; font-size: 10px; }
 .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; margin: 11px 0; }
 .detail-grid dt { font-size: 10.5px; color: var(--muted); }
 .detail-grid dd { margin: 2px 0 0; font-size: 13px; font-weight: 850; overflow-wrap: anywhere; }
@@ -343,15 +358,14 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
   .top-actions .button svg { width: 13px; }
   .currency-select select { width: 57px; font-size: 10px; padding: 4px; min-height: 34px; }
   .theme-toggle { width: 32px; height: 34px; }
-  .breadcrumb > span, .breadcrumb > svg, .demo-badge, .breadcrumb > strong { display: none; }
+  .breadcrumb > span, .breadcrumb > a, .breadcrumb > svg, .demo-badge, .breadcrumb > strong { display: none; }
   .content { padding: 19px 12px 28px; gap: 12px; }
   .page-heading h1 { margin-bottom: 4px; }
   .panel { padding: 13px; }
   .dashboard-metrics, .four-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .metric { min-height: 122px; }
+  .metric { min-height: 101px; }
   .metric > strong { font-size: 21px; }
   .metric-icon { width: 30px; height: 30px; }
-  .metric-title { margin-top: 6px; }
   .dashboard-charts, .dashboard-bottom { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .portfolio-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .portfolio-metrics > .worth-card { grid-column: 1 / -1; }
@@ -360,6 +374,14 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
   .health-row:nth-child(2) { border-top: 1px solid var(--border); padding-top: 9px; }
   .movement-table th:nth-child(2), .movement-table td:nth-child(2) { display: none; }
   .movement-name { min-width: 135px; }
+  .account-history-panel th, .account-history-panel td { padding: 7px 4px; font-size: 11px; }
+  .account-history-panel .movement-table { table-layout: fixed; }
+  .account-history-panel th:nth-child(3) { width: 26%; }
+  .account-history-panel th:nth-child(4) { width: 29%; }
+  .account-history-panel th:nth-child(5) { width: 36px; }
+  .account-history-panel td.no-wrap { white-space: normal; overflow-wrap: anywhere; }
+  .account-history-panel .movement-name { min-width: 0; overflow-wrap: anywhere; }
+  .account-history-panel .movement-icon { display: none; }
   .budget-row { grid-template-columns: minmax(100px, .9fr) minmax(32px, .5fr) auto; gap: 6px; }
   .budget-amounts { min-width: 68px; }
   .summary-banner small { display: none; }
