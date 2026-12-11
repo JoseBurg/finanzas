@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDemo } from '../src/demo.ts'
-import { addMonths, balances, budgetRows, dailyYield, debtTotals, monthOf, plannedItems, results, validateBalances, validateMovement, worth } from '../src/finance.ts'
+import { addMonths, balances, budgetRows, dailyYield, debtTotals, expensesByCategory, monthOf, plannedItems, results, validateBalances, validateMovement, worth } from '../src/finance.ts'
 import { removeRecord } from '../src/records.ts'
 import { emptyFinance, ids } from '../src/model.ts'
 import type { Finance, Movement } from '../src/model.ts'
@@ -63,6 +63,26 @@ test('el informe por categoría conserva la tasa histórica de cada movimiento',
   assert.equal(results(state, '2026-06-01', date, 'DOP', ids.salary).income, 61000)
   assert.equal(results(state, '2026-06-01', date, 'USD', ids.salary).income, 1000)
   assert.equal(results(state, '2026-06-01', date, 'DOP', 'income-3').income, 700)
+})
+
+test('el desglose por origen coincide con el gasto real y conserva la tasa del cargo', () => {
+  const state = createState()
+  const card = state.accounts.find(account => account.id === 'card')!
+  card.currency = 'USD'
+  apply(state, { kind: 'expense', from: 'card', category: 'expense-8', amount: 200, fx: 61.5 })
+  apply(state, { kind: 'card_payment', from: 'bank', to: 'card', amount: 6000, received: 100, fx: 60 })
+  apply(state, { kind: 'expense', from: 'bank', category: 'expense-8', amount: 1000 })
+  apply(state, { kind: 'debt_payment', from: 'bank', to: 'debt', amount: 11600, principal: 10000, interest: 1200, fees: 400, category: ids.loanPayment })
+  apply(state, { kind: 'transfer', from: 'bank', to: 'yield', amount: 16000, category: ids.savings })
+  const sourceTotal = (source: 'all' | 'credit' | 'accounts') => {
+    const amounts = expensesByCategory(state, '2026-06-01', date, 'DOP', source)
+    return [...amounts.values()].reduce((sum, row) => sum + row.amount, 0)
+  }
+  assert.equal(sourceTotal('credit'), 12300)
+  assert.equal(sourceTotal('accounts'), 2600)
+  assert.equal(sourceTotal('all'), sourceTotal('credit') + sourceTotal('accounts'))
+  assert.equal(sourceTotal('all'), results(state, '2026-06-01', date, 'DOP').expense)
+  assert.equal(expensesByCategory(state, '2026-06-01', date, 'DOP').get('expense-8')?.amount, 13300)
 })
 
 test('una cuenta nueva empieza vacía y omite las categorías personales sin desplazar los IDs', () => {

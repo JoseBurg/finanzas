@@ -85,6 +85,13 @@ export function resultEffect(m: Movement): { kind: CategoryKind; amount: number 
   }
 }
 
+function convertResult(s: Finance, movement: Movement, amount: number, currency: Currency) {
+  const native = movementCurrency(s, movement)
+  if (native === currency || !amount) return amount
+  const rate = movement.fx ?? rateFor(s, movement.date)
+  return rate ? convert(amount, native, currency, rate) : undefined
+}
+
 export function results(s: Finance, start: string, end: string, currency: Currency, category?: string) {
   let income = 0
   let expense = 0
@@ -93,17 +100,36 @@ export function results(s: Finance, start: string, end: string, currency: Curren
     if (m.date < start || m.date > end || (category !== undefined && m.category !== category)) continue
     const effect = resultEffect(m)
     if (!effect) continue
-    const native = movementCurrency(s, m)
-    const rate = m.fx ?? rateFor(s, m.date)
-    if (effect.amount && native !== currency && !rate) {
+    const value = convertResult(s, m, effect.amount, currency)
+    if (value === undefined) {
       missingRate = true
       continue
     }
-    const value = convert(effect.amount, native, currency, rate ?? 1)
     if (effect.kind === 'income') income += value
     else expense += value
   }
   return { income, expense, net: income - expense, missingRate }
+}
+
+export type ExpenseSource = 'all' | 'credit' | 'accounts'
+
+export function expensesByCategory(s: Finance, start: string, end: string, currency: Currency, source: ExpenseSource = 'all') {
+  const report = new Map<string, { amount: number; missingRate: boolean }>()
+  const categories = new Set(s.categories.filter(category => category.kind === 'expense').map(category => category.id))
+  for (const movement of s.journal) {
+    if (movement.date < start || movement.date > end) continue
+    const effect = resultEffect(movement)
+    if (effect?.kind !== 'expense' || !effect.amount) continue
+    const account = accountFor(s, movement.from)
+    if ((source === 'credit' && account?.kind !== 'card') || (source === 'accounts' && !isCash(account))) continue
+    const id = movement.category && categories.has(movement.category) ? movement.category : ''
+    const row = report.get(id) ?? { amount: 0, missingRate: false }
+    const value = convertResult(s, movement, effect.amount, currency)
+    if (value === undefined) row.missingRate = true
+    else row.amount += value
+    report.set(id, row)
+  }
+  return report
 }
 
 export function debtSchedule(a: Account, outstanding: number, cutoff: string, paymentsMade: number) {

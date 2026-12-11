@@ -211,6 +211,24 @@ small, .muted { color: var(--muted); }
 .category-trend-details { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 9px; }
 .category-trend-details summary { cursor: pointer; color: var(--accent); font-size: 12px; font-weight: 830; }
 .category-trend-details table { margin-top: 8px; }
+.expense-trend-chart { height: 238px; }
+.expense-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.expense-legend-button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; color: var(--muted); font-weight: 750; text-align: left; overflow-wrap: anywhere; }
+.expense-legend-button:hover { background: var(--hover); color: var(--ink); }
+.expense-legend-button i, .expense-row-heading i { width: 9px; height: 9px; border-radius: 3px; flex: 0 0 9px; }
+.expense-summary .notice { margin-top: 10px; }
+.expense-summary-layout { display: grid; grid-template-columns: minmax(200px, .9fr) minmax(0, 1.8fr); align-items: start; gap: 20px; margin-top: 10px; }
+.donut.expense-donut { height: 208px; align-self: start; }
+.expense-summary-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.expense-summary-list li { border-bottom: 1px solid var(--border); padding: 9px 0; }
+.expense-summary-list li:last-child { border-bottom: 0; }
+.expense-row-heading { display: flex; align-items: baseline; gap: 7px; font-size: 12px; overflow-wrap: anywhere; }
+.expense-row-heading > span { flex: 1; }
+.expense-row-heading strong { text-align: right; font-weight: 850; }
+.expense-share { display: flex; align-items: center; gap: 8px; margin: 5px 0 0 16px; }
+.expense-share-track { background: var(--hover); border-radius: 8px; height: 6px; flex: 1; overflow: hidden; }
+.expense-share-track i { display: block; height: 100%; border-radius: inherit; }
+.expense-share small { min-width: 42px; text-align: right; font-size: 10px; }
 .distribution-panel .panel-heading { margin-bottom: 4px; }
 .donut { height: 161px; position: relative; }
 .donut-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
@@ -411,6 +429,8 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
   .metric > strong { font-size: 21px; }
   .metric-icon { width: 30px; height: 30px; }
   .dashboard-charts, .dashboard-bottom { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .expense-summary-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .expense-trend-chart { height: 205px; }
   .portfolio-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .portfolio-metrics > .worth-card { grid-column: 1 / -1; }
   .three-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -1,9 +1,16 @@
 import { ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, CreditCard, House, MoreHorizontal, PiggyBank, Plus, ShoppingBag, Wallet, X } from 'lucide-react'
 import { cloneElement, useEffect, useId, useRef } from 'react'
-import type { PropsWithChildren, ReactElement, ReactNode, SelectHTMLAttributes } from 'react'
-import { accountFor, addMonths, dayLabel, journalEffects, money, movementCurrency, today } from './finance'
+import type { ComponentProps, PropsWithChildren, ReactElement, ReactNode } from 'react'
+import { accountFor, addMonths, dayLabel, journalEffects, money, movementCurrency, numberText, today } from './finance'
 import { movementLabels } from './model'
 import type { Account, Currency, Finance, Movement } from './model'
+
+export const tooltipStyle = { background: 'var(--panel)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--ink)', fontSize: 12 }
+
+export function compactMoney(value: number, currency: Currency) {
+  if (value === 0) return '0'
+  return Math.abs(value) >= 100000 ? `${numberText(value / 100000, 1)} mil` : money(value, currency)
+}
 
 export function PageHeading({ title, subtitle, actions }: { title: string; subtitle: string; actions?: ReactNode }) {
   return <div className="page-heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="heading-actions">{actions}</div>}</div>
@@ -54,7 +61,7 @@ export function Field({ label, children, wide = false }: { label: string; wide?:
   return <div className={`field ${wide ? 'wide' : ''}`}><label htmlFor={id}>{label}</label>{cloneElement(children, { id })}</div>
 }
 
-export function Select({ children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ children, ...props }: ComponentProps<'select'>) {
   return <select {...props}>{children}</select>
 }
 

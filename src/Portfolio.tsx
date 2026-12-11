@@ -4,8 +4,7 @@ import { Line, LineChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { balances, convert, dailyYield, dayLabel, debtSchedule, debtTotals, money, numberText, positionCost, positionValue, quoteFor, rateFor, today, upcoming } from './finance'
 import type { Account, AccountKind, Currency, Finance, Movement } from './model'
 import type { AccountActions } from './Accounts'
-import { Add, Dialog, Empty, Metric, MovementList, PageHeading, Panel, PeriodPicker, Tabs } from './ui'
-import { tooltipStyle } from './Dashboard'
+import { Add, Dialog, Empty, Metric, MovementList, PageHeading, Panel, PeriodPicker, Tabs, tooltipStyle } from './ui'
 
 function AccountSelect({ accounts, current, set }: { accounts: Account[]; current: Account; set: (id: string) => void }) {
   return <label className="account-select"><Landmark size={17} /><select value={current.id} onChange={e => set(e.target.value)} aria-label="Seleccionar cuenta">
