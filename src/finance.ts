@@ -100,20 +100,33 @@ export function pensionSalary(account: Account, month: string) {
 }
 
 export function pensionSchedule(account: Account, cutoff: string) {
-  const rows: { month: string; salary: number; contribution?: ReturnType<typeof pensionContribution>; confirmed: boolean; balance: number }[] = []
+  const rows: {
+    month: string; salary: number; contribution?: ReturnType<typeof pensionContribution>; confirmed: boolean; balance: number
+    mandatory?: number; netReturn?: number; voluntary?: number; withdrawals?: number
+  }[] = []
   const plan = account.pension
-  if (!plan || cutoff < account.opened) return { balance: 0, rows, incomplete: false }
-  const reported = new Map(plan.statements.filter(row => row.date <= cutoff).map(row => [row.month, row.balance]))
-  let balance = plan.openingBalance
+  if (!plan) return { balance: 0, rows, incomplete: false }
+  const openingMonth = monthOf(account.opened)
+  const statements = plan.statements.filter(row => row.date <= cutoff).sort((a, b) => a.month.localeCompare(b.month))
+  const reported = new Map(statements.map(row => [row.month, row]))
+  for (const row of statements) {
+    if (row.month <= openingMonth && row.balance !== undefined) rows.push({ ...row, balance: row.balance, salary: 0, confirmed: true })
+  }
+  if (cutoff < account.opened) return { balance: rows.at(-1)?.balance ?? 0, rows, incomplete: false }
+  let balance = reported.get(openingMonth)?.balance ?? plan.openingBalance
   let incomplete = false
-  for (let month = addMonths(monthOf(account.opened), 1); month <= monthOf(cutoff); month = addMonths(month, 1)) {
+  for (let month = addMonths(openingMonth, 1); month <= monthOf(cutoff); month = addMonths(month, 1)) {
     const statement = reported.get(month)
-    if (monthEnd(month) > cutoff && statement === undefined) break
+    const closed = monthEnd(month) <= cutoff
+    if (!closed && !statement) break
     const salary = pensionSalary(account, month)
     const contribution = pensionContribution(salary, month)
-    balance = statement ?? balance + (contribution?.individual ?? 0)
-    incomplete = statement === undefined && (incomplete || (salary > 0 && !contribution))
-    rows.push({ month, salary, contribution, confirmed: statement !== undefined, balance })
+    const mandatory = statement?.mandatory ?? (closed ? contribution?.individual : undefined)
+    const { netReturn, voluntary, withdrawals } = statement ?? {}
+    const confirmed = statement?.balance !== undefined
+    balance = statement?.balance ?? balance + (mandatory ?? 0) + (netReturn ?? 0) + (voluntary ?? 0) - (withdrawals ?? 0)
+    incomplete = !confirmed && (incomplete || (closed && salary > 0 && mandatory === undefined))
+    rows.push({ month, salary, contribution, confirmed, balance, mandatory, netReturn, voluntary, withdrawals })
   }
   return { balance, rows, incomplete }
 }
@@ -227,7 +240,7 @@ export function worth(s: Finance, currency: Currency, cutoff = today()) {
   let shortTerm = 0
   let cash = 0
   let missingRate = false
-  for (const a of s.accounts.filter(item => item.opened <= cutoff)) {
+  for (const a of s.accounts.filter(item => item.opened <= cutoff || item.pension)) {
     const native = isValuedAsset(a) ? positionValue(s, a, cutoff) : snapshot.get(a.id) ?? 0
     if (native !== 0 && a.currency !== currency && !rates) {
       missingRate = true

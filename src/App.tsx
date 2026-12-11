@@ -37,7 +37,7 @@ type Modal =
   | { type: 'move'; config: MoveConfig }
   | { type: 'show'; movement: Movement }
   | { type: 'account'; kind: AccountKind; existing?: Account; preset?: string }
-  | { type: 'pension-adjustment'; account: Account; mode: 'salary' | 'balance'; month: string }
+  | { type: 'pension-adjustment'; account: Account; mode: 'salary' | 'return'; month: string }
   | { type: 'rule'; existing?: Rule }
   | { type: 'occurrence'; rule: Rule; month: string; occurrence?: Occurrence }
   | { type: 'target'; category?: string }
@@ -263,7 +263,7 @@ export function App() {
             onNewRule={() => setModal({ type: 'rule' })} onOpen={openCalendarItem} />}
           {section === 'deudas' && <Debts state={state} {...accountActions} viewMovement={viewMovement} />}
           {section === 'inversiones' && <Portfolio state={valued} market={market} onImport={() => setModal({ type: 'position-import' })} currency={currency} month={month} setMonth={setMonth} {...accountActions}
-            openSavings={() => go('cuentas')} adjustPension={(account, mode) => setModal({ type: 'pension-adjustment', account, mode, month })}
+            openSavings={() => go('cuentas')} adjustPension={(account, mode, selected = month) => setModal({ type: 'pension-adjustment', account, mode, month: selected })}
             price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
           {section === 'configuracion' && <Preferences state={state} openRate={() => setModal({ type: 'price' })}
             openCategory={existing => setModal({ type: 'category', existing })} rate={currentRate}

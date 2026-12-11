@@ -1,13 +1,14 @@
 import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, ChevronRight, CreditCard, Edit3, Landmark, ShoppingBag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthLabel, monthOf, numberText, pensionSalary, pensionSchedule, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
+import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthOf, numberText, pensionSalary, pensionSchedule, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
 import { accountLabels, ids, movementLabels, pensionAssetType } from './model'
 import type { Account, AccountKind, AssetClass, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
 import { cardAccounts } from './cards'
 import { removeRecord } from './records'
 import type { DeleteTarget } from './records'
-import { DateInput, Dialog, Field, Numeric, Select } from './ui'
+import { DateInput, Dialog, Field, Numeric, Select, Tabs } from './ui'
+import { parsePensionStatements, pensionStatement, validPensionMonth } from './pension-statements'
 
 export type Commit = (next: Finance, message: string) => Promise<boolean>
 type Close = () => void
@@ -262,8 +263,6 @@ export function CreditCardForm({ state, existing, commit, onClose, onDelete }: {
   </Dialog>
 }
 
-const validPensionMonth = (month: string) => /^(19\d{2}|20\d{2}|21\d{2}|2200)-(0[1-9]|1[0-2])$/.test(month)
-
 export function PensionAccountForm({ state, existing, commit, onClose, onDelete }: { state: Finance; existing?: Account; commit: Commit; onClose: Close; onDelete: Delete }) {
   const { error, setError, busy, save } = useSave(commit, onClose)
   const previous = addMonths(monthOf(today()), -1)
@@ -299,36 +298,81 @@ export function PensionAccountForm({ state, existing, commit, onClose, onDelete 
 }
 
 export function PensionAdjustmentForm({ state, account, mode, month: selected, commit, onClose }: {
-  state: Finance; account: Account; mode: 'salary' | 'balance'; month: string; commit: Commit; onClose: Close
+  state: Finance; account: Account; mode: 'salary' | 'return'; month: string; commit: Commit; onClose: Close
 }) {
   const { error, setError, busy, save } = useSave(commit, onClose)
-  const earliest = addMonths(monthOf(account.opened), 1)
+  const openingMonth = monthOf(account.opened)
+  const earliest = mode === 'salary' ? addMonths(openingMonth, 1) : '1900-01'
   const now = today()
-  const latest = mode === 'balance' ? monthOf(now) : '2200-12'
+  const latest = mode === 'return' ? monthOf(now) : '2200-12'
   const [month, setMonth] = useState(selected < earliest ? earliest : selected > latest ? latest : selected)
-  const inputLabel = mode === 'salary' ? 'Sueldo cotizable (DOP)' : 'Saldo según la AFP (DOP)'
-  const projected = mode === 'balance' && validPensionMonth(month) ? pensionSchedule(account, monthEnd(month)).balance : 0
+  const [entryMode, setEntryMode] = useState<'single' | 'multiple'>('single')
+  const loaded = account.pension?.statements.find(row => row.month === month)
+  const asPesos = (cents?: number) => cents === undefined ? undefined : cents / 100
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const updated = amount(data.get('amount'))
-    if (!validPensionMonth(month) || month < earliest || month > latest) return setError('Selecciona un mes válido para este fondo.')
-    if (!Number.isSafeInteger(updated) || updated < 0) return setError('Revisa el importe en pesos.')
     if (!account.pension) return
     const plan = { ...account.pension }
-    if (mode === 'salary') plan.salaries = replace(plan.salaries, { month, amount: updated }, row => row.month === month)
-    else plan.statements = replace(plan.statements, { month, date: month === monthOf(now) ? now : monthEnd(month), balance: updated }, row => row.month === month)
-    void save({ ...state, accounts: replace(state.accounts, { ...account, pension: plan }, row => row.id === account.id) },
-      mode === 'salary' ? 'Sueldo actualizado desde el mes seleccionado.' : 'Saldo del fondo ajustado.')
+    let message = 'Rendimiento guardado.'
+    if (mode === 'salary') {
+      const updated = amount(data.get('amount'))
+      if (!validPensionMonth(month) || month < earliest || month > latest) return setError('Selecciona un mes válido para este fondo.')
+      if (!Number.isSafeInteger(updated) || updated < 0) return setError('Revisa el importe en pesos.')
+      plan.salaries = replace(plan.salaries, { month, amount: updated }, row => row.month === month)
+      message = 'Sueldo actualizado desde el mes seleccionado.'
+    } else {
+      try {
+        if (entryMode === 'multiple') {
+          const entries = parsePensionStatements(value(data, 'statementRows'), now, openingMonth)
+          for (const entry of entries) {
+            const previous = plan.statements.find(row => row.month === entry.month)
+            plan.statements = replace(plan.statements, { ...previous, ...entry }, row => row.month === entry.month)
+          }
+          message = `Estado de cuenta guardado · ${entries.length} ${entries.length === 1 ? 'mes' : 'meses'}.`
+        } else {
+          const values = ['netReturn', 'mandatory', 'voluntary', 'withdrawals', 'balance'].map(key => value(data, key))
+          const statement = pensionStatement(month, values, now, openingMonth)
+          plan.statements = replace(plan.statements, statement, row => row.month === month)
+        }
+      } catch (error) {
+        return setError(error instanceof Error ? error.message : 'Revisa el estado de cuenta.')
+      }
+    }
+    const updated = { ...account, pension: plan }
+    const projection = pensionSchedule(updated, monthEnd(monthOf(now)))
+    if (projection.rows.some(row => row.balance < 0 || !Number.isSafeInteger(row.balance))) {
+      return setError('Revisa los movimientos y el saldo. El fondo no puede tener un saldo negativo.')
+    }
+    void save({ ...state, accounts: replace(state.accounts, updated, row => row.id === account.id) }, message)
   }
 
-  return <Dialog title={mode === 'salary' ? 'Actualizar sueldo cotizable' : 'Ajustar saldo del fondo'} onClose={onClose}>
+  return <Dialog title={mode === 'salary' ? 'Actualizar sueldo cotizable' : 'Agregar rendimiento'} onClose={onClose}>
     <form className="form-grid" onSubmit={submit}>
-      <Field label={mode === 'salary' ? 'Mes de vigencia' : 'Mes del estado de cuenta'} wide><input type="month" required min={earliest} max={latest} value={month}
-        onChange={event => setMonth(event.target.value)} /></Field>
-      <Field label={inputLabel} wide><Numeric key={month} name="amount" value={(mode === 'salary' ? pensionSalary(account, month) : projected) / 100} required /></Field>
-      <p className="form-tip wide">{mode === 'salary' ? 'El nuevo sueldo se aplica desde ese mes y conserva los anteriores.'
-        : `El saldo de ${validPensionMonth(month) ? monthLabel(month) : 'ese mes'} será la base para las proyecciones siguientes.`}</p>
+      {mode === 'return' && <div className="wide"><Tabs value={entryMode} values={[[ 'single', 'Un mes'], ['multiple', 'Varios meses']]}
+        set={next => { setEntryMode(next); setError('') }} /></div>}
+      {mode === 'return' && entryMode === 'multiple' ? <>
+        <Field label="Meses del estado de cuenta (DOP)" wide><textarea className="statement-rows" name="statementRows" rows={7}
+          placeholder={'2026-01; 120.50; 5400.00; 200.00; 0.00; 25720.50'} required /></Field>
+        <p className="form-tip wide">Pega una fila por mes. Separa las columnas con punto y coma o tabulaciones. Usa este orden: mes AAAA-MM, rendimiento neto, aporte obligatorio, voluntarios y otros, egresos y saldo AFP.</p>
+      </> : <>
+        <Field label={mode === 'salary' ? 'Mes de vigencia' : 'Mes del estado de cuenta'} wide>
+          <input type="month" required min={earliest} max={latest} value={month} onChange={event => setMonth(event.target.value)} />
+        </Field>
+        {mode === 'salary' ? <>
+          <Field label="Sueldo cotizable (DOP)" wide><Numeric key={month} name="amount" value={pensionSalary(account, month) / 100} required /></Field>
+          <p className="form-tip wide">El nuevo sueldo se aplica desde ese mes y conserva los anteriores.</p>
+        </> : <div key={month} className="form-grid wide">
+          <Field label="Rendimiento neto (DOP)" wide><input name="netReturn" type="number" step="0.01" inputMode="decimal" defaultValue={asPesos(loaded?.netReturn)} /></Field>
+          <Field label="Aporte obligatorio (DOP)"><Numeric name="mandatory" value={asPesos(loaded?.mandatory)} /></Field>
+          <Field label="Voluntarios y otros (DOP)"><Numeric name="voluntary" value={asPesos(loaded?.voluntary)} /></Field>
+          <Field label="Egresos (DOP)"><Numeric name="withdrawals" value={asPesos(loaded?.withdrawals)} /></Field>
+          <Field label="Saldo según la AFP (DOP)"><Numeric name="balance" value={asPesos(loaded?.balance)} required={month <= openingMonth} /></Field>
+          <p className="form-tip wide">{month <= openingMonth ? 'Incluye el saldo AFP para conservar este mes como un saldo confirmado.'
+            : 'Si indicas el saldo de la AFP, Pulso lo usa como saldo de cierre de ese mes.'}</p>
+        </div>}
+      </>}
       <FormActions error={error} busy={busy} onClose={onClose} />
     </form>
   </Dialog>

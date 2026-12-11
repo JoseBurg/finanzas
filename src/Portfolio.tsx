@@ -75,7 +75,7 @@ interface PortfolioProps extends AccountActions {
   price: (a: Account) => void
   onImport: () => void
   openSavings: () => void
-  adjustPension: (account: Account, mode: 'salary' | 'balance') => void
+  adjustPension: (account: Account, mode: 'salary' | 'return', month?: string) => void
   market: { available: boolean; busy: boolean; message?: string; refresh: () => Promise<void> }
   viewMovement: (movement: Movement) => void
 }
@@ -189,9 +189,9 @@ export function Portfolio({ state, currency, month, setMonth, addAccount, editAc
         <PeriodPicker value={month} onChange={setMonth} />
         <button type="button" className="button secondary" onClick={() => editAccount(account)}><Edit3 size={15} />Editar fondo</button>
         <button type="button" className="button secondary" onClick={() => adjustPension(account, 'salary')}>Actualizar sueldo</button>
-        <button type="button" className="button primary" onClick={() => adjustPension(account, 'balance')}>Ajustar saldo AFP</button>
+        <button type="button" className="button primary" onClick={() => adjustPension(account, 'return')}>Agregar rendimiento</button>
       </div></div>
-      <PensionReport account={account} month={month} />
+      <PensionReport account={account} month={month} editReturn={selected => adjustPension(account, 'return', selected)} />
     </> : <Panel><Empty text="Registra tu fondo para estimar el saldo a partir de tu sueldo cotizable."
       action={<Add onClick={() => addAccount('asset', pensionAssetType)}>Agregar fondo de pensiones</Add>} /></Panel>)}
     {(kind === 'stock' || kind === 'crypto' || kind === 'asset') && <Panel title={tabs.find(([tab]) => tab === kind)?.[1]} subtitle="Valores según la última valoración registrada."

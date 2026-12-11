@@ -3,6 +3,7 @@ import test from 'node:test'
 import { createDemo } from '../src/demo.ts'
 import { addMonths, balances, budgetRows, dailyYield, debtTotals, expensesByCategory, monthOf, pensionContribution, pensionSchedule, plannedItems, results, validateBalances, validateMovement, worth } from '../src/finance.ts'
 import { removeRecord } from '../src/records.ts'
+import { parsePensionStatements, pensionStatement } from '../src/pension-statements.ts'
 import { emptyFinance, ids } from '../src/model.ts'
 import type { Finance, Movement } from '../src/model.ts'
 
@@ -95,6 +96,37 @@ test('el saldo AFP se actualiza por mes y un estado de cuenta reemplaza la estim
   assert.equal(balances(state).size, 0)
 })
 
+test('los rendimientos y aportes reales se registran una vez y el saldo reportado prevalece', () => {
+  const state = emptyFinance()
+  const fund: Finance['accounts'][number] = {
+    id: 'afp', name: 'Fondo', kind: 'asset', currency: 'DOP', opened: '2026-07-31', institution: '',
+    assetClass: 'investment', pension: {
+      openingBalance: 100000, salaries: [{ month: '2026-08', amount: 1000000 }],
+      statements: parsePensionStatements(
+        '2026-06;10.00;90.00;50.00;0;900\n2026-07;20;90;50;0;1060\n2026-08;-12;90;50;5;1183.01',
+        '2026-09-15', '2026-07',
+      ),
+    },
+  }
+  fund.pension!.statements.push(pensionStatement('2026-09', ['-5', '', '', '', ''], '2026-09-15', '2026-07'))
+  state.accounts = [fund]
+  assert.equal(pensionSchedule(fund, '2026-06-30').balance, 90000)
+  assert.equal(worth(state, 'DOP', '2026-06-30').assets, 90000)
+  assert.equal(pensionSchedule(fund, '2026-07-31').balance, 106000)
+  assert.equal(pensionSchedule(fund, '2026-08-31').balance, 118301)
+  assert.equal(pensionSchedule(fund, '2026-09-15').balance, 117801)
+  assert.equal(pensionSchedule(fund, '2026-09-30').balance, 201801)
+  assert.equal(pensionSchedule(fund, '2026-09-30').rows.at(-1)?.netReturn, -500)
+  assert.equal(results(state, '2026-06-01', '2026-09-30', 'DOP').income, 0)
+})
+
+test('la carga de AFP acepta centavos, rechaza meses duplicados y exige saldo en meses anteriores al inicio', () => {
+  assert.deepEqual(parsePensionStatements('2026-08\t1,250.10\t0\t20,50\t\t', '2026-09-01', '2026-07'), [
+    { month: '2026-08', date: '2026-08-31', netReturn: 125010, mandatory: 0, voluntary: 2050 },
+  ])
+  assert.throws(() => parsePensionStatements('2026-08;1;;;;\n2026-08;2;;;;', '2026-09-01', '2026-07'), /Fila 2/)
+  assert.throws(() => parsePensionStatements('2026-06;1;;;;', '2026-09-01', '2026-07'), /Incluye el saldo AFP/)
+})
 test('el desglose por origen coincide con el gasto real y conserva la tasa del cargo', () => {
   const state = createState()
   const card = state.accounts.find(account => account.id === 'card')!

@@ -7,10 +7,20 @@ export type RuleKind = CategoryKind | 'transfer' | 'debt_payment' | 'card_paymen
 
 export const pensionAssetType = 'Fondo de pensiones (AFP)'
 
+export interface PensionStatement {
+  month: string
+  date: string
+  balance?: number
+  netReturn?: number
+  mandatory?: number
+  voluntary?: number
+  withdrawals?: number
+}
+
 export interface PensionPlan {
   openingBalance: number
   salaries: Array<{ month: string; amount: number }>
-  statements: Array<{ month: string; date: string; balance: number }>
+  statements: PensionStatement[]
 }
 
 export interface Account {
