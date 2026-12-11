@@ -396,6 +396,11 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
 .asset-bar-track i { display: block; height: 100%; border-radius: 8px; background: var(--chart-primary); }
 .pension-basis { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; color: var(--muted); font-size: 11px; }
 .pension-basis strong { color: var(--ink); margin-left: 3px; }
+.pension-payroll { padding: 8px 10px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 11px; }
+.pension-payroll summary { cursor: pointer; color: var(--accent); font-weight: 800; }
+.pension-payroll dl { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0 0; }
+.pension-payroll dt { color: var(--muted); }
+.pension-payroll dd { margin: 1px 0 0; font-weight: 850; }
 .form-error { width: 100%; margin: 0; color: var(--negative); font-size: 12px; }
 .form-tip { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 11px; color: var(--muted); }
 .movement-detail > p { color: var(--muted); font-size: 12px; }
