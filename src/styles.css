@@ -202,6 +202,15 @@ small, .muted { color: var(--muted); }
 .legend-expense { background: var(--chart-secondary); }
 .flow-panel .panel-heading { margin-bottom: 11px; }
 .bar-chart { height: 203px; margin-top: 9px; }
+.category-trend-controls { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 9px 16px; }
+.category-trend-controls .field { flex: 0 1 310px; max-width: 100%; }
+.category-trend-total { display: grid; gap: 2px; }
+.category-trend-total small { font-size: 11px; }
+.category-trend-total strong { font-size: 18px; font-weight: 850; }
+.category-trend .notice { margin-top: 10px; }
+.category-trend-details { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 9px; }
+.category-trend-details summary { cursor: pointer; color: var(--accent); font-size: 12px; font-weight: 830; }
+.category-trend-details table { margin-top: 8px; }
 .distribution-panel .panel-heading { margin-bottom: 4px; }
 .donut { height: 161px; position: relative; }
 .donut-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }

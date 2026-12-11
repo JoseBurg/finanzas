@@ -85,12 +85,12 @@ export function resultEffect(m: Movement): { kind: CategoryKind; amount: number 
   }
 }
 
-export function results(s: Finance, start: string, end: string, currency: Currency) {
+export function results(s: Finance, start: string, end: string, currency: Currency, category?: string) {
   let income = 0
   let expense = 0
   let missingRate = false
   for (const m of s.journal) {
-    if (m.date < start || m.date > end) continue
+    if (m.date < start || m.date > end || (category !== undefined && m.category !== category)) continue
     const effect = resultEffect(m)
     if (!effect) continue
     const native = movementCurrency(s, m)

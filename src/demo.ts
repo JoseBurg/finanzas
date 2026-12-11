@@ -20,7 +20,7 @@ export function createDemo(now = today()) {
     { id: 'btc', kind: 'crypto', name: 'Bitcoin', institution: 'Billetera personal', currency: 'USD', opened, ticker: 'BTC', quantity: 0.024, cost: 62750 },
     { id: 'vehicle-asset', kind: 'asset', name: 'Vehículo familiar', institution: '', currency: 'DOP', opened, assetClass: 'property', assetType: 'Vehículo', cost: 520000 },
     { id: 'bond', kind: 'asset', name: 'Bono en pesos', institution: '', currency: 'DOP', opened, assetClass: 'investment', assetType: 'Bono', cost: 54000 },
-    { id: 'loan', kind: 'loan', name: 'Préstamo a Laura', institution: '', currency: 'DOP', opened, due: 12, monthlyRate: 1.75 },
+    { id: 'loan', kind: 'loan', name: 'Préstamo a terceros', institution: '', currency: 'DOP', opened, due: 12, monthlyRate: 1.75 },
   ]
   data.quotes = [{ account: 'voo', date: now, price: 548.28 }, { account: 'btc', date: now, price: 91230.18 }, { account: 'vehicle-asset', date: now, price: 495000 }, { account: 'bond', date: now, price: 55000 }]
   const put = (m: Omit<Movement, 'id' | 'fx'>, id = `demo-${data.journal.length}`) => {
@@ -74,7 +74,7 @@ export function createDemo(now = today()) {
     if (cutoff(12) <= now) {
       const interest = (665 - Math.max(0, i - 2) * 35) * 100
       const principal = i >= 2 ? 200000 : 0
-      put({ kind: 'loan_receipt', date: cutoff(12), name: 'Cobro de préstamo a Laura', amount: principal + interest,
+      put({ kind: 'loan_receipt', date: cutoff(12), name: 'Cobro de préstamo', amount: principal + interest,
         principal, interest, fees: 0, category: ids.loanInterest, from: 'loan', to: 'bank' })
     }
     if (cutoff(25) <= now) put({ kind: 'card_payment', date: cutoff(25), name: 'Pago a Visa Platinum', amount: 1680000, from: 'bank', to: 'card' })

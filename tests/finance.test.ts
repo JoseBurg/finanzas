@@ -35,6 +35,8 @@ test('compra, pago y ahorro registran el gasto una sola vez', () => {
   apply(state, { kind: 'card_payment', from: 'bank', to: 'card', amount: 4000 })
   apply(state, { kind: 'transfer', from: 'bank', to: 'yield', amount: 16000, category: ids.savings })
   assert.deepEqual(results(state, '2026-06-01', date, 'DOP'), { income: 0, expense: 5000, net: -5000, missingRate: false })
+  assert.equal(results(state, '2026-06-01', date, 'DOP', 'expense-8').expense, 5000)
+  assert.equal(results(state, '2026-06-01', date, 'DOP', ids.savings).expense, 0)
   assert.equal(balances(state, date).get('card'), -1000)
   assert.equal(balances(state, date).get('bank'), 280000)
   assert.equal(budgetRows(state, '2026-06', 'DOP').find(c => c.id === ids.savings)?.actual, 16000)
@@ -45,9 +47,34 @@ test('las cuotas y cobros separan el capital de los intereses y cargos', () => {
   apply(state, { kind: 'debt_payment', from: 'bank', to: 'debt', amount: 11600, principal: 10000, interest: 1200, fees: 400, category: ids.loanPayment })
   apply(state, { kind: 'loan_receipt', from: 'loan', to: 'bank', amount: 8200, principal: 8000, interest: 200, fees: 0, category: ids.loanInterest })
   assert.deepEqual(results(state, '2026-06-01', date, 'DOP'), { income: 200, expense: 1600, net: -1400, missingRate: false })
+  assert.equal(results(state, '2026-06-01', date, 'DOP', ids.loanPayment).expense, 1600)
+  assert.equal(results(state, '2026-06-01', date, 'DOP', ids.loanInterest).income, 200)
   assert.equal(balances(state, date).get('loan'), 12000)
   assert.equal(debtTotals(state, state.accounts[3], date).outstanding, 110000)
   assert.equal(budgetRows(state, '2026-06', 'DOP').find(c => c.id === ids.loanPayment)?.actual, 11600)
+})
+
+test('el informe por categoría conserva la tasa histórica de cada movimiento', () => {
+  const state = createState()
+  state.accounts.push({ ...state.accounts[0], id: 'usd', currency: 'USD' })
+  state.rates.push({ date, rate: 60 })
+  apply(state, { kind: 'income', to: 'usd', category: ids.salary, amount: 1000, fx: 61 })
+  apply(state, { kind: 'income', to: 'bank', category: 'income-3', amount: 700 })
+  assert.equal(results(state, '2026-06-01', date, 'DOP', ids.salary).income, 61000)
+  assert.equal(results(state, '2026-06-01', date, 'USD', ids.salary).income, 1000)
+  assert.equal(results(state, '2026-06-01', date, 'DOP', 'income-3').income, 700)
+})
+
+test('una cuenta nueva empieza vacía y omite las categorías personales sin desplazar los IDs', () => {
+  const state = emptyFinance()
+  assert.deepEqual([state.accounts, state.journal, state.rules, state.targets, state.quotes, state.rates], [[], [], [], [], [], []])
+  const categoryIds = new Set(state.categories.map(category => category.id))
+  for (const excluded of ['expense-5', 'expense-12', 'income-1', 'income-7', 'income-8']) {
+    assert.ok(!categoryIds.has(excluded))
+  }
+  assert.ok(Object.values(ids).every(id => categoryIds.has(id)))
+  const demo = createDemo(date)
+  assert.ok(demo.journal.every(entry => entry.category === undefined || categoryIds.has(entry.category)))
 })
 
 test('interés diario usa el saldo al cierre y proyecta el resto del mes', () => {

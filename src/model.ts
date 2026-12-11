@@ -116,16 +116,17 @@ export const movementLabels: Record<MovementKind, string> = {
   loan_issue: 'Desembolso a terceros', loan_receipt: 'Cobro a terceros',
 }
 
+// Keep the reserved indexes so existing category IDs retain their meaning.
 const expenses = [
   'Ahorro', 'Vivienda (alquiler / préstamo hipotecario)', 'Mant. de vehículo y/o casa',
-  'Transporte o combustible', 'Pago préstamo - BHD', 'Transporte Damián',
+  'Transporte o combustible', 'Pago de préstamo', null,
   'Servicio telecomunicación móvil', 'Servicio de Streaming', 'Supermercado', 'Electricidad',
-  'Agua', 'Gimnasio/Deporte', 'Mami', 'Educación (Universidad/ Colegio)',
+  'Agua', 'Gimnasio/Deporte', null, 'Educación (Universidad/ Colegio)',
   'Gastos médicos', 'Resto - Salidas', 'Barbería',
 ]
 const incomes = [
-  'Sueldo', 'Sinaylin', 'Remesas', 'Bonos', 'Doble sueldo Navidad', 'Alquileres',
-  'Alquiler - parqueo', 'Doble Sinaylin', 'Deuda Ironely', 'Ventas', 'Regalo recibido',
+  'Sueldo', null, 'Remesas', 'Bonos', 'Doble sueldo Navidad', 'Alquileres',
+  'Alquiler - parqueo', null, null, 'Ventas', 'Regalo recibido',
   'Interés de ahorros', 'Interés de préstamos',
 ]
 export const ids = {
@@ -135,7 +136,7 @@ export const ids = {
 export const emptyFinance = (): Finance => ({
   accounts: [], journal: [], rules: [], targets: [], occurrences: [], quotes: [], rates: [],
   categories: [
-    ...expenses.map((name, i): Category => ({ id: `expense-${i}`, name, kind: 'expense', active: true })),
-    ...incomes.map((name, i): Category => ({ id: `income-${i}`, name, kind: 'income', active: true })),
+    ...expenses.flatMap((name, i): Category[] => name ? [{ id: `expense-${i}`, name, kind: 'expense', active: true }] : []),
+    ...incomes.flatMap((name, i): Category[] => name ? [{ id: `income-${i}`, name, kind: 'income', active: true }] : []),
   ],
 })
