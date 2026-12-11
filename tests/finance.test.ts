@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDemo } from '../src/demo.ts'
-import { addMonths, balances, budgetRows, dailyYield, debtTotals, expensesByCategory, monthOf, plannedItems, results, validateBalances, validateMovement, worth } from '../src/finance.ts'
+import { addMonths, balances, budgetRows, dailyYield, debtTotals, expensesByCategory, monthOf, pensionContribution, pensionSchedule, plannedItems, results, validateBalances, validateMovement, worth } from '../src/finance.ts'
 import { removeRecord } from '../src/records.ts'
 import { emptyFinance, ids } from '../src/model.ts'
 import type { Finance, Movement } from '../src/model.ts'
@@ -63,6 +63,36 @@ test('el informe por categoría conserva la tasa histórica de cada movimiento',
   assert.equal(results(state, '2026-06-01', date, 'DOP', ids.salary).income, 61000)
   assert.equal(results(state, '2026-06-01', date, 'USD', ids.salary).income, 1000)
   assert.equal(results(state, '2026-06-01', date, 'DOP', 'income-3').income, 700)
+})
+
+test('los aportes de AFP separan las cuotas y aplican el tope vigente para cada mes', () => {
+  assert.deepEqual(pensionContribution(10000000, '2026-02'), { base: 10000000, employee: 287000, employer: 710000, individual: 840000 })
+  assert.equal(pensionContribution(50000000, '2026-01')?.base, 43349600)
+  assert.equal(pensionContribution(50000000, '2026-02')?.base, 46446000)
+  assert.equal(pensionContribution(50000000, '2025-03')?.base, 38705000)
+  assert.equal(pensionContribution(10000000, '2024-01'), undefined)
+})
+
+test('el saldo AFP se actualiza por mes y un estado de cuenta reemplaza la estimación', () => {
+  const state = emptyFinance()
+  const fund = {
+    id: 'afp', name: 'Fondo', kind: 'asset', currency: 'DOP', opened: '2026-02-28', institution: '',
+    assetClass: 'investment', pension: {
+      openingBalance: 10000000, salaries: [{ month: '2026-03', amount: 10000000 }, { month: '2026-05', amount: 12000000 }],
+      statements: [{ month: '2026-04', date: '2026-04-18', balance: 12500000 }],
+    },
+  } as const
+  const account: Finance['accounts'][number] = { ...fund, pension: { ...fund.pension, salaries: [...fund.pension.salaries], statements: [...fund.pension.statements] } }
+  state.accounts = [account]
+  assert.equal(pensionSchedule(account, '2026-02-27').balance, 0)
+  assert.equal(pensionSchedule(account, '2026-04-17').balance, 10840000)
+  assert.equal(pensionSchedule(account, '2026-04-18').balance, 12500000)
+  const schedule = pensionSchedule(account, '2026-05-31')
+  assert.deepEqual(schedule.rows.map(row => [row.month, row.confirmed, row.balance]),
+    [['2026-03', false, 10840000], ['2026-04', true, 12500000], ['2026-05', false, 13508000]])
+  assert.equal(worth(state, 'DOP', '2026-05-31').assets, 13508000)
+  assert.equal(results(state, '2026-03-01', '2026-05-31', 'DOP').income, 0)
+  assert.equal(balances(state).size, 0)
 })
 
 test('el desglose por origen coincide con el gasto real y conserva la tasa del cargo', () => {

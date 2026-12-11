@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, Plus, RefreshCw, Settings, Sun, X } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Settings, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -11,11 +11,11 @@ import { PositionImport } from './PositionImport'
 import { applyMarketPrices } from './market'
 import { useMarketPrices } from './use-market-prices'
 import { Debts, Portfolio } from './Portfolio'
-import { AccountForm, CategoryForm, CreditCardForm, DeleteDialog, MovementDetail, MovementForm, MovementPicker, OccurrenceForm, PriceForm, RuleForm, TargetForm } from './forms'
+import { AccountForm, CategoryForm, CreditCardForm, DeleteDialog, MovementDetail, MovementForm, MovementPicker, OccurrenceForm, PensionAccountForm, PensionAdjustmentForm, PriceForm, RuleForm, TargetForm } from './forms'
 import type { Commit, MoveConfig } from './forms'
 import { isCash, monthOf, numberText, rateFor, today } from './finance'
 import type { Account, AccountKind, Category, Currency, Finance, Movement, Occurrence, Rule } from './model'
-import { emptyFinance, movementLabels } from './model'
+import { emptyFinance, movementLabels, pensionAssetType } from './model'
 import type { DeleteTarget } from './records'
 import { loadCloud, loadDemo, saveCloud, saveDemo, supabase } from './persistence'
 import { Add, Dialog, Field, MovementList, PageHeading, Panel, PeriodPicker, Select, Tabs } from './ui'
@@ -37,6 +37,7 @@ type Modal =
   | { type: 'move'; config: MoveConfig }
   | { type: 'show'; movement: Movement }
   | { type: 'account'; kind: AccountKind; existing?: Account; preset?: string }
+  | { type: 'pension-adjustment'; account: Account; mode: 'salary' | 'balance'; month: string }
   | { type: 'rule'; existing?: Rule }
   | { type: 'occurrence'; rule: Rule; month: string; occurrence?: Occurrence }
   | { type: 'target'; category?: string }
@@ -136,6 +137,7 @@ export function App() {
   const [currency, setCurrency] = useState<Currency>(() => localStorage.getItem('pulso-currency') === 'USD' ? 'USD' : 'DOP')
   const [dark, setDark] = useState(() => localStorage.getItem('pulso-theme') === 'dark')
   const [mobile, setMobile] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('pulso-sidebar-collapsed') === 'true')
   const [modal, setModal] = useState<Modal>()
   const [toast, setToast] = useState('')
   useEffect(() => {
@@ -148,6 +150,7 @@ export function App() {
     localStorage.setItem('pulso-theme', dark ? 'dark' : 'light')
   }, [dark])
   useEffect(() => { localStorage.setItem('pulso-currency', currency) }, [currency])
+  useEffect(() => { localStorage.setItem('pulso-sidebar-collapsed', String(sidebarCollapsed)) }, [sidebarCollapsed])
   useEffect(() => {
     if (!toast) return
     const id = window.setTimeout(() => setToast(''), 3500)
@@ -201,9 +204,9 @@ export function App() {
   }
   const nav = sections.find(item => item.id === section)!
   const currentRate = rateFor(state, today())
-  return <div className="app">
+  return <div className={sidebarCollapsed ? 'app sidebar-collapsed' : 'app'}>
     {mobile && <button className="mobile-scrim" type="button" aria-label="Cerrar menú" onClick={() => setMobile(false)} />}
-    <aside className={`sidebar ${mobile ? 'open' : ''}`}>
+    <aside id="pulso-sidebar" className={`sidebar ${mobile ? 'open' : ''}`}>
       <a className="brand" href="#/resumen" onClick={() => go('resumen')}>
         <img className="brand-symbol" src={pulsoIcon} width={44} height={44} alt="" /><span>Pulso<small>FINANZAS PERSONALES</small></span>
       </a>
@@ -227,7 +230,12 @@ export function App() {
     </aside>
     <div className="workspace">
       <header className="topbar">
-        <div className="breadcrumb"><button type="button" className="icon-button menu-toggle" aria-label="Abrir menú" onClick={() => setMobile(true)}><Menu size={21} /></button>
+        <div className="breadcrumb">
+          <button type="button" className="icon-button menu-toggle" aria-label="Abrir menú" aria-controls="pulso-sidebar" aria-expanded={mobile}
+            onClick={() => setMobile(true)}><Menu size={21} /></button>
+          <button type="button" className="icon-button desktop-menu-toggle" aria-label={sidebarCollapsed ? 'Mostrar menú' : 'Contraer menú'}
+            title={sidebarCollapsed ? 'Mostrar menú' : 'Contraer menú'} aria-controls="pulso-sidebar" aria-expanded={!sidebarCollapsed}
+            onClick={() => setSidebarCollapsed(value => !value)}>{sidebarCollapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}</button>
           {activeAccount ? <>
             <a href="#/cuentas">{nav.name}</a><ChevronRight size={14} /><strong className="account-breadcrumb">{activeAccount.name}</strong><ChevronRight size={14} /><span>Historial</span>
           </> : <><span>Mi espacio</span><ChevronRight size={14} /><strong>{nav.name}</strong></>}
@@ -254,7 +262,9 @@ export function App() {
           {section === 'calendario' && <Calendar state={state} month={month} setMonth={setMonth}
             onNewRule={() => setModal({ type: 'rule' })} onOpen={openCalendarItem} />}
           {section === 'deudas' && <Debts state={state} {...accountActions} viewMovement={viewMovement} />}
-          {section === 'inversiones' && <Portfolio state={valued} market={market} onImport={() => setModal({ type: 'position-import' })} currency={currency} month={month} setMonth={setMonth} {...accountActions} price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
+          {section === 'inversiones' && <Portfolio state={valued} market={market} onImport={() => setModal({ type: 'position-import' })} currency={currency} month={month} setMonth={setMonth} {...accountActions}
+            openSavings={() => go('cuentas')} adjustPension={(account, mode) => setModal({ type: 'pension-adjustment', account, mode, month })}
+            price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
           {section === 'configuracion' && <Preferences state={state} openRate={() => setModal({ type: 'price' })}
             openCategory={existing => setModal({ type: 'category', existing })} rate={currentRate}
             accountAction={supabase ? <button type="button" className="button secondary" onClick={openProfile}>{session ? <CircleUserRound size={17} /> : <LogIn size={16} />}{session ? 'Mi cuenta' : 'Iniciar sesión'}</button> : undefined} />}
@@ -269,7 +279,10 @@ export function App() {
     {modal?.type === 'show' && <MovementDetail state={state} movement={modal.movement} onClose={close} onEdit={() => editMovement(modal.movement)} onDelete={deleteRecord} />}
     {modal?.type === 'account' && (modal.kind === 'card'
       ? <CreditCardForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />
-      : <AccountForm state={state} kind={modal.kind} existing={modal.existing} preset={modal.preset} commit={commit} onClose={close} onDelete={deleteRecord} />)}
+      : modal.existing?.pension || modal.preset === pensionAssetType
+        ? <PensionAccountForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />
+        : <AccountForm state={state} kind={modal.kind} existing={modal.existing} preset={modal.preset} commit={commit} onClose={close} onDelete={deleteRecord} />)}
+    {modal?.type === 'pension-adjustment' && <PensionAdjustmentForm state={state} account={modal.account} mode={modal.mode} month={modal.month} commit={commit} onClose={close} />}
     {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'occurrence' && <OccurrenceForm state={state} month={modal.month} rule={modal.rule} occurrence={modal.occurrence} commit={commit} onClose={close} />}
     {modal?.type === 'target' && <TargetForm state={state} month={month} currency={currency} category={modal.category} commit={commit} onClose={close} onDelete={deleteRecord} />}

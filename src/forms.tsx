@@ -1,8 +1,8 @@
 import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, ChevronRight, CreditCard, Edit3, Landmark, ShoppingBag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthOf, numberText, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
-import { accountLabels, ids, movementLabels } from './model'
+import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthLabel, monthOf, numberText, pensionSalary, pensionSchedule, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
+import { accountLabels, ids, movementLabels, pensionAssetType } from './model'
 import type { Account, AccountKind, AssetClass, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
 import { cardAccounts } from './cards'
 import { removeRecord } from './records'
@@ -258,6 +258,78 @@ export function CreditCardForm({ state, existing, commit, onClose, onDelete }: {
         </fieldset>
       })}
       <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'account', account: existing }) : undefined} />
+    </form>
+  </Dialog>
+}
+
+const validPensionMonth = (month: string) => /^(19\d{2}|20\d{2}|21\d{2}|2200)-(0[1-9]|1[0-2])$/.test(month)
+
+export function PensionAccountForm({ state, existing, commit, onClose, onDelete }: { state: Finance; existing?: Account; commit: Commit; onClose: Close; onDelete: Delete }) {
+  const { error, setError, busy, save } = useSave(commit, onClose)
+  const previous = addMonths(monthOf(today()), -1)
+  const plan = existing?.pension
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const name = value(data, 'name')
+    const openingBalance = amount(data.get('opening'))
+    const month = existing ? monthOf(existing.opened) : value(data, 'month')
+    const salary = amount(data.get('salary'))
+    if (!name || !validPensionMonth(month) || month > previous) return setError('Indica un nombre y un mes cerrado para el saldo inicial.')
+    if ([openingBalance, salary].some(number => !Number.isSafeInteger(number) || number < 0)) return setError('Revisa los importes en pesos.')
+    const account: Account = {
+      id: existing?.id ?? uid(), kind: 'asset', assetClass: 'investment', assetType: pensionAssetType, currency: 'DOP',
+      name, institution: value(data, 'institution'), opened: monthEnd(month),
+      pension: { openingBalance, salaries: plan?.salaries ?? [{ month: addMonths(month, 1), amount: salary }], statements: plan?.statements ?? [] },
+    }
+    void save({ ...state, accounts: replace(state.accounts, account, row => row.id === account.id) }, existing ? 'Fondo actualizado.' : 'Fondo registrado.')
+  }
+
+  return <Dialog title={existing ? 'Editar fondo de pensiones' : 'Registrar fondo de pensiones'} onClose={onClose}>
+    <form className="form-grid" onSubmit={submit}>
+      <Field label="Nombre" wide><input name="name" required maxLength={100} defaultValue={existing?.name ?? 'Mi fondo de pensiones'} /></Field>
+      <Field label="AFP (opcional)" wide><input name="institution" maxLength={100} defaultValue={existing?.institution} /></Field>
+      <Field label="Mes del saldo inicial"><input type="month" name="month" required min="1900-01" max={previous} disabled={!!existing} defaultValue={existing ? monthOf(existing.opened) : previous} /></Field>
+      <Field label="Saldo inicial (DOP)"><Numeric name="opening" value={(plan?.openingBalance ?? 0) / 100} required /></Field>
+      {!existing && <Field label="Sueldo mensual cotizable (DOP)" wide><Numeric name="salary" required /></Field>}
+      <p className="form-tip wide">Usa el saldo de cierre indicado por tu AFP. Los aportes se estiman desde el mes siguiente.</p>
+      <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'account', account: existing }) : undefined} />
+    </form>
+  </Dialog>
+}
+
+export function PensionAdjustmentForm({ state, account, mode, month: selected, commit, onClose }: {
+  state: Finance; account: Account; mode: 'salary' | 'balance'; month: string; commit: Commit; onClose: Close
+}) {
+  const { error, setError, busy, save } = useSave(commit, onClose)
+  const earliest = addMonths(monthOf(account.opened), 1)
+  const now = today()
+  const latest = mode === 'balance' ? monthOf(now) : '2200-12'
+  const [month, setMonth] = useState(selected < earliest ? earliest : selected > latest ? latest : selected)
+  const inputLabel = mode === 'salary' ? 'Sueldo cotizable (DOP)' : 'Saldo según la AFP (DOP)'
+  const projected = mode === 'balance' && validPensionMonth(month) ? pensionSchedule(account, monthEnd(month)).balance : 0
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const updated = amount(data.get('amount'))
+    if (!validPensionMonth(month) || month < earliest || month > latest) return setError('Selecciona un mes válido para este fondo.')
+    if (!Number.isSafeInteger(updated) || updated < 0) return setError('Revisa el importe en pesos.')
+    if (!account.pension) return
+    const plan = { ...account.pension }
+    if (mode === 'salary') plan.salaries = replace(plan.salaries, { month, amount: updated }, row => row.month === month)
+    else plan.statements = replace(plan.statements, { month, date: month === monthOf(now) ? now : monthEnd(month), balance: updated }, row => row.month === month)
+    void save({ ...state, accounts: replace(state.accounts, { ...account, pension: plan }, row => row.id === account.id) },
+      mode === 'salary' ? 'Sueldo actualizado desde el mes seleccionado.' : 'Saldo del fondo ajustado.')
+  }
+
+  return <Dialog title={mode === 'salary' ? 'Actualizar sueldo cotizable' : 'Ajustar saldo del fondo'} onClose={onClose}>
+    <form className="form-grid" onSubmit={submit}>
+      <Field label={mode === 'salary' ? 'Mes de vigencia' : 'Mes del estado de cuenta'} wide><input type="month" required min={earliest} max={latest} value={month}
+        onChange={event => setMonth(event.target.value)} /></Field>
+      <Field label={inputLabel} wide><Numeric key={month} name="amount" value={(mode === 'salary' ? pensionSalary(account, month) : projected) / 100} required /></Field>
+      <p className="form-tip wide">{mode === 'salary' ? 'El nuevo sueldo se aplica desde ese mes y conserva los anteriores.'
+        : `El saldo de ${validPensionMonth(month) ? monthLabel(month) : 'ese mes'} será la base para las proyecciones siguientes.`}</p>
+      <FormActions error={error} busy={busy} onClose={onClose} />
     </form>
   </Dialog>
 }

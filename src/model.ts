@@ -5,6 +5,14 @@ export type CategoryKind = 'income' | 'expense'
 export type MovementKind = CategoryKind | 'opening' | 'transfer' | 'card_payment' | 'debt_payment' | 'loan_issue' | 'loan_receipt'
 export type RuleKind = CategoryKind | 'transfer' | 'debt_payment' | 'card_payment'
 
+export const pensionAssetType = 'Fondo de pensiones (AFP)'
+
+export interface PensionPlan {
+  openingBalance: number
+  salaries: Array<{ month: string; amount: number }>
+  statements: Array<{ month: string; date: string; balance: number }>
+}
+
 export interface Account {
   id: string
   name: string
@@ -28,6 +36,7 @@ export interface Account {
   monthlyInterest?: number
   assetClass?: AssetClass
   assetType?: string
+  pension?: PensionPlan
 }
 
 export interface Category {

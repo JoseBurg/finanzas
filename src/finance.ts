@@ -73,7 +73,50 @@ export const quoteFor = (s: Finance, account: string, date = today()) =>
 const units = (a: Account) => a.kind === 'asset' ? 1 : a.quantity ?? 0
 export const positionCost = (a: Account) => Math.round(units(a) * (a.cost ?? 0) * 100)
 export const positionValue = (s: Finance, a: Account, cutoff = today()) =>
-  Math.round(units(a) * (quoteFor(s, a.id, cutoff)?.price ?? a.cost ?? 0) * 100)
+  a.pension ? pensionSchedule(a, cutoff).balance : Math.round(units(a) * (quoteFor(s, a.id, cutoff)?.price ?? a.cost ?? 0) * 100)
+
+export const pensionBasisPoints = { employee: 287, employer: 710, individual: 840 }
+export const pensionCapSources = [
+  { from: '2026-02', cap: 46446000, url: 'https://tss.gob.do/tss-informa-nuevos-topes-de-cotizacion-del-regimen-contributivo-del-sdss/' },
+  { from: '2025-04', cap: 43349600, url: 'https://tss.gob.do/tesoreria-de-la-seguridad-social-informa-nuevos-topes-de-cotizacion-para-el-regimen-contributivo/' },
+  { from: '2024-02', cap: 38705000, url: 'https://tss.gob.do/tss-fija-nuevos-topes-de-cotizacion-del-regimen-contributivo/' },
+] as const
+
+export function pensionContribution(salary: number, month: string) {
+  const cap = pensionCapSources.find(row => row.from <= month)?.cap
+  if (cap === undefined) return
+  const base = Math.min(salary, cap)
+  return {
+    base,
+    employee: Math.round(base * pensionBasisPoints.employee / 10000),
+    employer: Math.round(base * pensionBasisPoints.employer / 10000),
+    individual: Math.round(base * pensionBasisPoints.individual / 10000),
+  }
+}
+
+export function pensionSalary(account: Account, month: string) {
+  return account.pension?.salaries.reduce<{ month: string; amount: number } | undefined>(
+    (latest, row) => row.month <= month && (!latest || row.month >= latest.month) ? row : latest, undefined)?.amount ?? 0
+}
+
+export function pensionSchedule(account: Account, cutoff: string) {
+  const rows: { month: string; salary: number; contribution?: ReturnType<typeof pensionContribution>; confirmed: boolean; balance: number }[] = []
+  const plan = account.pension
+  if (!plan || cutoff < account.opened) return { balance: 0, rows, incomplete: false }
+  const reported = new Map(plan.statements.filter(row => row.date <= cutoff).map(row => [row.month, row.balance]))
+  let balance = plan.openingBalance
+  let incomplete = false
+  for (let month = addMonths(monthOf(account.opened), 1); month <= monthOf(cutoff); month = addMonths(month, 1)) {
+    const statement = reported.get(month)
+    if (monthEnd(month) > cutoff && statement === undefined) break
+    const salary = pensionSalary(account, month)
+    const contribution = pensionContribution(salary, month)
+    balance = statement ?? balance + (contribution?.individual ?? 0)
+    incomplete = statement === undefined && (incomplete || (salary > 0 && !contribution))
+    rows.push({ month, salary, contribution, confirmed: statement !== undefined, balance })
+  }
+  return { balance, rows, incomplete }
+}
 
 export function resultEffect(m: Movement): { kind: CategoryKind; amount: number } | undefined {
   switch (m.kind) {
