@@ -22,6 +22,7 @@
   --active: #e4edfc;
   --positive: #246a5c;
   --negative: #a64730;
+  --warning-ink: #805600;
   --shadow: 0 1px 2px #152e5010;
   --sidebar-width: 229px;
   --nav-ink: #f0f5ff;
@@ -52,6 +53,7 @@
   --active: #253d62;
   --positive: #82d6c5;
   --negative: #faab98;
+  --warning-ink: #f2ca80;
   --shadow: none;
   --nav-active: #273e60;
   --chart-primary: #78a7e8;
@@ -73,6 +75,7 @@ a { color: inherit; text-decoration: none; }
 small, .muted { color: var(--muted); }
 .positive { color: var(--positive); }
 .negative { color: var(--negative); }
+.warning-ink { color: var(--warning-ink); }
 .no-wrap { white-space: nowrap; }
 .app {
   --movement-fab-size: 66px;
@@ -292,6 +295,8 @@ td small { display: block; margin-top: 2px; font-size: 9.5px; }
 .card-currency-balance { display: grid; gap: 5px; }
 .card-currency-balance + .card-currency-balance { border-top: 1px solid var(--border); padding-top: 9px; }
 .card-currency-label { font-size: 11px; font-weight: 850; }
+.card-statement { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; font-size: 11px; color: var(--muted); }
+.card-statement strong { font-size: 12px; font-weight: 850; overflow-wrap: anywhere; }
 .credit-account .progress { margin: 0 0 4px; }
 .credit-account-footer, .position-card-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: auto; }
 .card-payment-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
@@ -365,7 +370,19 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
 .dialog-inner { padding: 21px; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
 .dialog-heading h2 { margin: 0; font-size: 19px; font-weight: 900; letter-spacing: -.035em; }
+.dialog-adjustable[open] { display: flex; overflow: hidden; }
+.dialog-adjustable .dialog-inner { display: flex; flex-direction: column; width: 100%; min-height: 0; padding-bottom: 34px; }
+.dialog-adjustable .dialog-heading { flex: none; cursor: move; touch-action: none; user-select: none; }
+.dialog-adjustable .dialog-heading h2 { flex: 1; }
+.dialog-body { min-height: 0; overflow: auto; padding: 3px; margin: -3px; }
+.dialog-resize { position: absolute; right: 3px; bottom: 3px; cursor: nwse-resize; touch-action: none; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.form-grid .field :is(input, select, textarea) { font-size: 12px; }
+.movement-category { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.movement-category .field { flex: 1 1 115px; }
+.movement-category .button { min-height: 35px; }
+.inline-category { display: grid; gap: 7px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.inline-category-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .movement-values { column-gap: 20px; row-gap: 14px; margin-top: 3px; }
 .card-form-balance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; min-width: 0; margin: 0; border: 1px solid var(--border); border-radius: 9px; padding: 8px; }
 .card-form-balance legend { padding-inline: 4px; font-size: 11px; font-weight: 850; }

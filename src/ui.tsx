@@ -1,6 +1,6 @@
-import { ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, CreditCard, House, MoreHorizontal, PiggyBank, Plus, ShoppingBag, Wallet, X } from 'lucide-react'
-import { cloneElement, useEffect, useId, useRef } from 'react'
-import type { ComponentProps, PropsWithChildren, ReactElement, ReactNode } from 'react'
+import { ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, CreditCard, GripHorizontal, House, MoreHorizontal, MoveDiagonal2, PiggyBank, Plus, ShoppingBag, Wallet, X } from 'lucide-react'
+import { cloneElement, useEffect, useId, useRef, useState } from 'react'
+import type { ComponentProps, KeyboardEvent, PointerEvent, PropsWithChildren, ReactElement, ReactNode } from 'react'
 import { accountFor, addMonths, dayLabel, journalEffects, money, movementCurrency, numberText, today } from './finance'
 import { movementLabels } from './model'
 import type { Account, Currency, Finance, Movement } from './model'
@@ -75,20 +75,83 @@ export function DateInput({ id, min, name = 'date', value = today() }: { id?: st
   return <input id={id} name={name} type="date" min={min} max={today()} required defaultValue={value} />
 }
 
-export function Dialog({ title, onClose, children }: PropsWithChildren<{ title: string; onClose: () => void }>) {
+type DialogBounds = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
+type DialogGesture = 'move' | 'resize'
+const dialogInset = 12
+const measureDialog = (dialog: HTMLDialogElement): DialogBounds => {
+  const { left, top, width, height } = dialog.getBoundingClientRect()
+  return { left, top, width, height }
+}
+const fitDialog = (bounds: DialogBounds) => {
+  const maxWidth = Math.max(1, window.innerWidth - 2 * dialogInset)
+  const maxHeight = Math.max(1, window.innerHeight - 2 * dialogInset)
+  const width = Math.min(maxWidth, Math.max(252, bounds.width))
+  const height = Math.min(maxHeight, Math.max(196, bounds.height))
+  return {
+    width, height,
+    left: Math.max(dialogInset, Math.min(bounds.left, window.innerWidth - width - dialogInset)),
+    top: Math.max(dialogInset, Math.min(bounds.top, window.innerHeight - height - dialogInset)),
+  }
+}
+
+export function Dialog({ title, onClose, children, adjustable = false }: PropsWithChildren<{ title: string; onClose: () => void; adjustable?: boolean }>) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const [bounds, setBounds] = useState<DialogBounds>()
+  const gesture = useRef<{ kind: DialogGesture; id: number; x: number; y: number; initial: DialogBounds }>(undefined)
   useEffect(() => {
     const dialog = ref.current
     dialog?.showModal()
     return () => dialog?.close()
   }, [])
-  return <dialog ref={ref} className="dialog" aria-labelledby={titleId} onCancel={onClose}
-    onClick={event => { if (event.target === ref.current) onClose() }}>
+  useEffect(() => {
+    if (!adjustable) return
+    const fit = () => setBounds(previous => previous && fitDialog(previous))
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [adjustable])
+  function adjust(kind: DialogGesture, initial: DialogBounds, x: number, y: number) {
+    setBounds(fitDialog(kind === 'move'
+      ? { ...initial, left: initial.left + x, top: initial.top + y }
+      : { ...initial, width: initial.width + x, height: initial.height + y }))
+  }
+  function start(event: PointerEvent<HTMLElement>, kind: DialogGesture) {
+    if (!adjustable || !ref.current || !event.isPrimary || event.button !== 0 || (event.target as Element).closest('[data-dialog-close]')) return
+    gesture.current = { kind, id: event.pointerId, x: event.clientX, y: event.clientY, initial: measureDialog(ref.current) }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  function move(event: PointerEvent<HTMLElement>) {
+    const active = gesture.current
+    if (active?.id === event.pointerId) adjust(active.kind, active.initial, event.clientX - active.x, event.clientY - active.y)
+  }
+  function keyboard(event: KeyboardEvent<HTMLButtonElement>, kind: DialogGesture) {
+    const deltas: Record<string, [number, number]> = { ArrowUp: [0, -16], ArrowDown: [0, 16], ArrowLeft: [-16, 0], ArrowRight: [16, 0] }
+    const delta = deltas[event.key]
+    if (!delta || !ref.current) return
+    event.preventDefault()
+    adjust(kind, measureDialog(ref.current), ...delta)
+  }
+  const pointerHandlers = { onPointerMove: move, onLostPointerCapture: () => { gesture.current = undefined } }
+  return <dialog ref={ref} className={`dialog${adjustable ? ' dialog-adjustable' : ''}`} aria-labelledby={titleId} onCancel={onClose}
+    style={bounds ? { ...bounds, position: 'fixed', margin: 0, right: 'auto', bottom: 'auto' } : undefined}
+    onClick={event => {
+      if (event.target !== ref.current) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
+    }}>
     <div className="dialog-inner">
-      <div className="dialog-heading"><h2 id={titleId}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar"><X size={20} /></button></div>
-      {children}
+      <div className="dialog-heading" onPointerDown={event => start(event, 'move')} {...pointerHandlers}>
+        <h2 id={titleId}>{title}</h2>
+        {adjustable && <button type="button" className="icon-button dialog-move" title="Mover ventana" aria-label="Mover ventana"
+          onKeyDown={event => keyboard(event, 'move')}><GripHorizontal size={20} aria-hidden="true" /></button>}
+        <button type="button" className="icon-button" data-dialog-close onClick={onClose} aria-label="Cerrar"><X size={20} /></button>
+      </div>
+      {adjustable ? <div className="dialog-body">{children}</div> : children}
     </div>
+    {adjustable && <button type="button" className="icon-button dialog-resize" title="Cambiar tamaño de ventana" aria-label="Cambiar tamaño de ventana"
+      onPointerDown={event => start(event, 'resize')} onKeyDown={event => keyboard(event, 'resize')} {...pointerHandlers}>
+      <MoveDiagonal2 size={16} aria-hidden="true" />
+    </button>}
   </dialog>
 }
 

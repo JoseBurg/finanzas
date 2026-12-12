@@ -21,7 +21,7 @@ export const monthLabel = (month: string, short = false) => {
 }
 export const dayLabel = (date: string) => new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(dateObject(date))
 export const money = (value: number, currency: Currency = 'DOP', decimals = 0) =>
-  `${value < 0 ? '−' : ''}${currency === 'DOP' ? 'RD$' : 'US$'}${new Intl.NumberFormat('es-DO', {
+  `${value < 0 ? '−' : ''}${currency === 'DOP' ? 'RD$' : 'US$'}\u00a0${new Intl.NumberFormat('es-DO', {
     minimumFractionDigits: decimals, maximumFractionDigits: decimals,
   }).format(Math.abs(value) / 100)}`
 export const numberText = (value: number, decimals = 1) => new Intl.NumberFormat('es-DO', { maximumFractionDigits: decimals }).format(value)

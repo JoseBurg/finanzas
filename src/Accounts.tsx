@@ -4,6 +4,7 @@ import type { Account, AccountKind, Currency, Finance, Movement, MovementKind } 
 import { useState } from 'react'
 import { BankRates } from './BankRates'
 import { cardAccounts, creditCards } from './cards'
+import { pendingAtCut } from './schedule'
 import { Add, Empty, MovementList, PageHeading, Panel, Tabs } from './ui'
 
 export interface AccountActions {
@@ -117,11 +118,16 @@ export function Accounts({ state, currency, addAccount, editAccount, addMovement
             const used = Math.max(0, -(current.get(account.id) ?? 0))
             const limit = account.limit ?? 0
             const percent = limit ? used / limit * 100 : 0
+            const utilization = Math.round(percent)
+            const tone = !limit ? '' : utilization <= 40 ? 'positive' : utilization <= 75 ? 'warning-ink' : 'negative'
             return <section key={account.id} className="card-currency-balance" aria-label={`Saldo ${account.currency}`}>
               {accounts.length > 1 && <strong className="card-currency-label">{account.currency}</strong>}
               <dl className="detail-grid"><div><dt>Balance utilizado</dt><dd>{money(used, account.currency, 2)}</dd></div><div><dt>Crédito disponible</dt><dd>{money(limit - used, account.currency, 2)}</dd></div></dl>
               <div className="progress"><div style={{ width: `${Math.min(100, percent)}%` }} /></div>
-              <div className="card-meta"><span>Límite {money(limit, account.currency)}</span><span>{Math.round(percent)}% utilizado</span></div>
+              <div className="card-statement" title="Saldo de cortes cerrados que queda después de los pagos registrados.">
+                Pendiente al corte: <strong className={tone}>{money(pendingAtCut(state, account, now), account.currency, 2)}</strong>
+              </div>
+              <div className="card-meta"><span>Límite {money(limit, account.currency)}</span><span>{utilization}% utilizado</span></div>
             </section>
           })}
           <footer className="credit-account-footer">

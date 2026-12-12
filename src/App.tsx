@@ -339,7 +339,7 @@ function Preferences({ state, openRate, openCategory, accountAction, rate }: {
     <PageHeading title="Configuración" subtitle="Administra tus categorías y el tipo de cambio." actions={accountAction} />
     <Panel title="Tipo de cambio" subtitle="Conversión entre pesos dominicanos y dólares." className="settings-panel"
       action={<button className="button secondary" type="button" onClick={openRate}>Gestionar tasas</button>}>
-      <strong>{rate ? `RD$${numberText(rate, 4)} / US$1` : 'Sin tasa registrada'}</strong>
+      <strong>{rate ? `RD$\u00a0${numberText(rate, 4)} / US$\u00a01` : 'Sin tasa registrada'}</strong>
     </Panel>
     <Panel title="Categorías" subtitle="Las categorías inactivas conservan su historial." action={<Add secondary onClick={() => openCategory()}>Nueva categoría</Add>}>
       <div className="category-toolbar"><Tabs value={tab} values={[[ 'expense', 'Gastos'], ['income', 'Ingresos']]} set={setTab} /></div>

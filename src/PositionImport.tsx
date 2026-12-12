@@ -28,7 +28,7 @@ export function PositionImport({ state, commit, onClose }: { state: Finance; com
     }
   }
 
-  return <Dialog title="Importar posiciones en USD" onClose={onClose}>
+  return <Dialog adjustable title="Importar posiciones en USD" onClose={onClose}>
     {rows ? <>
       <p className="form-tip">Cada posición empieza en la fecha de registro. Las coincidencias del mismo intermediario se omiten.</p>
       <div className="table-scroll position-import-preview">

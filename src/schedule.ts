@@ -98,6 +98,11 @@ function cardBills(state: Finance, card: Account, now: string): CardBill[] {
   return bills
 }
 
+export function pendingAtCut(state: Finance, card: Account, now: string) {
+  return cardBills(state, { ...card, due: card.due ?? card.cut }, now)
+    .reduce((total, bill) => total + (bill.estimated ? 0 : bill.remaining), 0)
+}
+
 export function calendarItems(state: Finance, month: string, now: string): CalendarItem[] {
   const actual = new Map(state.journal.map(entry => [entry.id, entry]))
   const planned = plannedItems(state, month)

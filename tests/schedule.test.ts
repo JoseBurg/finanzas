@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyFinance, ids } from '../src/model.ts'
-import { calendarDays, calendarItems, calendarUrgency } from '../src/schedule.ts'
+import { calendarDays, calendarItems, calendarUrgency, pendingAtCut } from '../src/schedule.ts'
 
 test('el calendario comienza en lunes y conserva el 29 de febrero', () => {
   const days = calendarDays('2028-02')
@@ -51,6 +51,10 @@ test('los cortes asignan los pagos al saldo más antiguo y no duplican cargos en
     { id: 'new', date: '2026-02-28', kind: 'expense', name: 'Compra nuevo ciclo', from: 'card', amount: 7000 },
   ]
   const now = '2026-03-03'
+  assert.equal(pendingAtCut(state, state.accounts[0], '2026-01-24'), 0)
+  assert.equal(pendingAtCut(state, state.accounts[0], '2026-02-24'), 10000)
+  assert.equal(pendingAtCut(state, state.accounts[0], '2026-02-25'), 40000)
+  assert.equal(pendingAtCut(state, state.accounts[0], now), 25000)
   const [february] = calendarItems(state, '2026-02', now)
   const [march] = calendarItems(state, '2026-03', now)
   const [april] = calendarItems(state, '2026-04', now)
