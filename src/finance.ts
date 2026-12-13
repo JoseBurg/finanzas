@@ -353,7 +353,8 @@ export function budgetRows(s: Finance, month: string, currency: Currency) {
 }
 
 export function validateMovement(s: Finance, m: Movement, now = today()) {
-  if (!m.name.trim() || !Number.isSafeInteger(m.amount) || m.amount <= 0) return 'Introduce un monto positivo y un concepto.'
+  if (!Number.isSafeInteger(m.amount) || m.amount <= 0) return 'Introduce un monto positivo.'
+  if (!m.name.trim()) return 'No se pudo identificar el movimiento.'
   if (!m.date || m.date > now) return 'La fecha debe ser hoy o anterior. Usa partidas fijas para programar.'
   const from = accountFor(s, m.from)
   const to = accountFor(s, m.to)

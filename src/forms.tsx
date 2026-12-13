@@ -102,6 +102,10 @@ function CategoryOptions({ categories, optional: canSkip }: { categories: Catego
   return <><option value="">{canSkip ? 'Sin categoría' : 'Selecciona una categoría'}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</>
 }
 
+function defaultConcept(kind: MovementKind, categories: Category[], category?: string) {
+  return categories.find(row => row.id === category)?.name.trim() || movementLabels[kind]
+}
+
 export function MovementPicker({ onChoose, onClose }: { onChoose: (kind: NewMovementKind) => void; onClose: Close }) {
   return <Dialog adjustable dismissOnBackdrop title="Elige el tipo de movimiento" onClose={onClose}>
     <div className="movement-picker">
@@ -168,6 +172,7 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
     event.preventDefault()
     if (creatingCategory && categoryName.trim()) return setCategoryError('Pulsa Usar categoría para agregarla al movimiento.')
     const values = new FormData(event.currentTarget)
+    const category = categoryKind ? optional(values, 'category') : undefined
     const principal = amount(values.get('principal'))
     const interest = amount(values.get('interest'))
     const fees = amount(values.get('fees'))
@@ -175,10 +180,11 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
     const received = crossCurrency ? amount(values.get('received')) : undefined
     const exchange = received && from ? (from.currency === 'USD' ? received / total : total / received) : undefined
     const entry: Movement = {
-      id: original?.id ?? draftId, date, kind, name: value(values, 'name'),
+      id: original?.id ?? draftId, date, kind,
+      name: value(values, 'name') || rule?.name.trim() || defaultConcept(kind, choices, category),
       from: kind !== 'income' ? source || undefined : undefined,
       to: kind !== 'expense' ? destination || undefined : undefined,
-      category: categoryKind ? optional(values, 'category') : undefined,
+      category,
       amount: total,
       ...(groupedPayment(kind) ? { principal, interest, fees } : {}),
       received,
@@ -192,9 +198,11 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
     const extras = canBatch ? extraExpenses : []
     for (const [index, expense] of extras.entries()) {
       const date = value(values, `date-${expense.id}`)
+      const category = optional(values, `category-${expense.id}`)
       const row: Movement = {
-        id: expense.id, date, kind: 'expense', from: source, name: value(values, `name-${expense.id}`),
-        category: optional(values, `category-${expense.id}`), amount: amount(values.get(`amount-${expense.id}`)),
+        id: expense.id, date, kind: 'expense', from: source,
+        name: value(values, `name-${expense.id}`) || defaultConcept('expense', choices, category),
+        category, amount: amount(values.get(`amount-${expense.id}`)),
         fx: rateFor(state, date),
       }
       const invalid = validateMovement(next, row)
@@ -220,7 +228,7 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
         <AccountOptions accounts={destinations(state, kind, from)} />
       </Select></Field>}
       {batching && <p className="form-tip wide">Todos los gastos se cargarán a la cuenta de origen seleccionada.</p>}
-      <Field label={batching ? 'Concepto del gasto 1' : 'Concepto'} wide><input name="name" required maxLength={100} defaultValue={original?.name ?? rule?.name ?? config.suggestedName} placeholder="Ej. Compra semanal" /></Field>
+      <Field label={batching ? 'Concepto del gasto 1 (opcional)' : 'Concepto (opcional)'} wide><input name="name" maxLength={100} defaultValue={original?.name ?? rule?.name ?? config.suggestedName} placeholder="Ej. Compra semanal" /></Field>
       {categoryKind && <div className="movement-category wide">
         <Field label="Categoría"><Select name="category" required={kind !== 'transfer'} value={categoryId}
           onChange={event => setSelectedCategory(event.target.value)}>
@@ -251,7 +259,7 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
       </div>
       {batching && extraExpenses.map((expense, index) => <fieldset className="form-grid expense-row wide" key={expense.id}>
         <legend>Gasto {index + 2}</legend>
-        <Field label="Concepto"><input name={`name-${expense.id}`} required maxLength={100} placeholder="Ej. Combustible" /></Field>
+        <Field label="Concepto (opcional)"><input name={`name-${expense.id}`} maxLength={100} placeholder="Ej. Combustible" /></Field>
         <Field label="Categoría"><Select name={`category-${expense.id}`} required><CategoryOptions categories={choices} /></Select></Field>
         <Field label="Fecha"><DateInput name={`date-${expense.id}`} min={earliest} value={expense.date} /></Field>
         <Field label={`Importe (${native})`}><Numeric name={`amount-${expense.id}`} min={0.01} required /></Field>
@@ -577,10 +585,11 @@ export function RuleForm({ state, month, existing, commit, onClose, onDelete }: 
     const form = new FormData(event.currentTarget)
     const start = value(form, 'start')
     const end = optional(form, 'end')
-    const row: Rule = { id: uid(), name: value(form, 'name'), kind, from: kind !== 'income' ? source || undefined : undefined,
-      to: kind !== 'expense' ? destination || undefined : undefined, category: hasCategory ? optional(form, 'category') : undefined,
+    const category = hasCategory ? optional(form, 'category') : undefined
+    const row: Rule = { id: uid(), name: value(form, 'name') || defaultConcept(kind, categories, category),
+      kind, from: kind !== 'income' ? source || undefined : undefined, to: kind !== 'expense' ? destination || undefined : undefined, category,
       start, end, day: n(form, 'day'), amount: amount(form.get('amount')) }
-    if (!row.name || !Number.isSafeInteger(row.amount)) return setError('Revisa el nombre y el importe.')
+    if (!Number.isSafeInteger(row.amount)) return setError('Revisa el importe.')
     if (end && end < start) return setError('El último mes debe ser igual o posterior al primero.')
     if ([row.from, row.to].some(id => id && (accountFor(state, id)?.opened ?? '') > inMonth(start, row.day))) return setError('La primera partida debe ocurrir después de la apertura de las cuentas.')
     const rules = existing ? state.rules.flatMap(r => r.id !== existing.id ? [r]
@@ -590,7 +599,7 @@ export function RuleForm({ state, month, existing, commit, onClose, onDelete }: 
   }
   return <Dialog adjustable onClose={onClose} title={existing ? 'Editar regla para meses futuros' : 'Nueva partida fija'}>
     <form className="form-grid" onSubmit={submit}>
-      <Field label="Concepto" wide><input name="name" required maxLength={100} defaultValue={existing?.name} /></Field>
+      <Field label="Concepto (opcional)" wide><input name="name" maxLength={100} defaultValue={existing?.name} /></Field>
       <Field label="Tipo"><Select value={kind} onChange={e => { setKind(e.target.value as RuleKind); setSource(''); setDestination('') }}>
         {entering.filter(k => k !== 'loan_receipt' && k !== 'loan_issue').map(k => <option key={k} value={k}>{movementLabels[k]}</option>)}
       </Select></Field>
