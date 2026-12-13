@@ -45,6 +45,11 @@ interface CardBill {
   estimated: boolean
 }
 
+export function cardPaymentsThrough(state: Finance, card: Account, date: string) {
+  return state.journal.reduce((total, entry) => entry.kind === 'card_payment' && entry.to === card.id
+    && entry.date >= card.opened && entry.date <= date ? total + (entry.received ?? entry.amount) : total, 0)
+}
+
 function cardBills(state: Finance, card: Account, now: string): CardBill[] {
   const { cut, due } = card
   if (!cut || !due) return []
@@ -58,6 +63,10 @@ function cardBills(state: Finance, card: Account, now: string): CardBill[] {
       else day.payments += effect.delta
     }
     days.set(entry.date, day)
+  }
+  const statement = card.cardStatement
+  if (statement && statement.date >= card.opened && statement.date <= now && !days.has(statement.date)) {
+    days.set(statement.date, { charges: 0, payments: 0 })
   }
   if (!days.size) return []
   const firstEntry = [...days.keys()].sort()[0]
@@ -76,7 +85,11 @@ function cardBills(state: Finance, card: Account, now: string): CardBill[] {
   const bills: CardBill[] = []
   let unbilled = 0
   let oldest = 0
+  let used = 0
+  let paid = 0
   for (const [date, day] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+    used += day.charges - day.payments
+    paid += day.payments
     unbilled += day.charges
     let payment = day.payments
     while (oldest < bills.length && payment > 0) {
@@ -90,6 +103,19 @@ function cardBills(state: Finance, card: Account, now: string): CardBill[] {
     if (day.close && unbilled > 0) {
       bills.push({ date: dueDate(date), amount: unbilled, remaining: unbilled, estimated: false })
       unbilled = 0
+    }
+    if (statement?.date === date) {
+      // Reconcile the current balance at the anchor. Only payments newly recorded
+      // for this date or earlier should reduce the reported amount again.
+      const currentCut = inMonth(monthOf(date), cut)
+      const recentCut = currentCut > date ? inMonth(addMonths(monthOf(date), -1), cut) : currentCut
+      const dueOn = dueDate(recentCut)
+      const remaining = Math.max(0, Math.min(used, statement.amount + statement.paid - paid))
+      const settled = bills.filter(bill => bill.remaining === 0 && (bill.date !== dueOn || !remaining))
+      bills.splice(0, bills.length, ...settled)
+      oldest = bills.length
+      if (remaining) bills.push({ date: dueOn, amount: remaining, remaining, estimated: false })
+      unbilled = Math.max(0, used - remaining)
     }
   }
   if (unbilled > 0) {

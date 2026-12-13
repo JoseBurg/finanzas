@@ -359,7 +359,6 @@ export function validateMovement(s: Finance, m: Movement, now = today()) {
   const to = accountFor(s, m.to)
   if ((from && m.date < from.opened) || (to && m.date < to.opened)) return 'La fecha precede a la apertura de una de las cuentas.'
   if (m.from && m.from === m.to) return 'Selecciona dos cuentas distintas.'
-  if ((from?.currency === 'USD' || to?.currency === 'USD') && !((m.fx ?? 0) > 0)) return 'Registra primero una tasa USD/DOP para esa fecha.'
   const grouped = m.kind === 'debt_payment' || m.kind === 'loan_receipt'
   const parts = [m.principal ?? 0, m.interest ?? 0, m.fees ?? 0]
   if (grouped && (parts.some(part => !Number.isSafeInteger(part) || part < 0) || parts.reduce((sum, part) => sum + part, 0) !== m.amount)) {

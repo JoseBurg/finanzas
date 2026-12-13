@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyFinance, ids } from '../src/model.ts'
-import { calendarDays, calendarItems, calendarUrgency, pendingAtCut } from '../src/schedule.ts'
+import { calendarDays, calendarItems, calendarUrgency, cardPaymentsThrough, pendingAtCut } from '../src/schedule.ts'
 
 test('el calendario comienza en lunes y conserva el 29 de febrero', () => {
   const days = calendarDays('2028-02')
@@ -88,4 +88,25 @@ test('una regla de cuota reemplaza la proyección y el préstamo muestra solo el
   assert.equal(scheduled.length, 1)
   assert.equal(scheduled[0].source.type, 'rule')
   assert.equal(scheduled[0].amount, 21000)
+})
+
+test('el pendiente manual conserva el saldo total y descuenta pagos nuevos del mismo día', () => {
+  const state = emptyFinance()
+  const date = '2026-12-01'
+  const card = { id: 'card', kind: 'card', name: 'Visa', currency: 'USD', opened: '2026-11-27', institution: '', cut: 25, due: 10 } as const
+  state.journal = [
+    { id: 'opening', date: card.opened, kind: 'opening', name: 'Saldo inicial', to: card.id, amount: -80000 },
+    { id: 'before', date, kind: 'card_payment', name: 'Pago registrado', to: card.id, amount: 590000, received: 10000 },
+  ]
+  const adjusted = { ...card, cardStatement: { date, amount: 50000, paid: cardPaymentsThrough(state, card, date) } }
+  state.accounts = [adjusted]
+  assert.equal(pendingAtCut(state, adjusted, date), 50000)
+  assert.equal(pendingAtCut(state, adjusted, '2026-11-30'), 0)
+  assert.equal(calendarItems(state, '2026-12', date)[0]?.amount, 50000)
+  state.journal.push(
+    { id: 'after', date, kind: 'card_payment', name: 'Pago nuevo', to: card.id, amount: 5000 },
+    { id: 'new', date: '2026-12-03', kind: 'expense', name: 'Compra nueva', from: card.id, amount: 2000 },
+  )
+  assert.equal(pendingAtCut(state, adjusted, '2026-12-24'), 45000)
+  assert.equal(pendingAtCut(state, adjusted, '2026-12-25'), 67000)
 })

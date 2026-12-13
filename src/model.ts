@@ -34,6 +34,7 @@ export interface Account {
   limit?: number
   cut?: number
   due?: number
+  cardStatement?: { date: string; amount: number; paid: number }
   apr?: number
   term?: number
   installment?: number

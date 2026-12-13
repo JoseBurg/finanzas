@@ -1,6 +1,6 @@
-import { ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, CreditCard, GripHorizontal, House, MoreHorizontal, MoveDiagonal2, PiggyBank, Plus, ShoppingBag, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, CreditCard, GripHorizontal, House, MoreHorizontal, PiggyBank, Plus, ShoppingBag, Wallet, X } from 'lucide-react'
 import { cloneElement, useEffect, useId, useRef, useState } from 'react'
-import type { ComponentProps, KeyboardEvent, PointerEvent, PropsWithChildren, ReactElement, ReactNode } from 'react'
+import type { ComponentProps, KeyboardEvent, MouseEvent, PointerEvent, PropsWithChildren, ReactElement, ReactNode } from 'react'
 import { accountFor, addMonths, dayLabel, journalEffects, money, movementCurrency, numberText, today } from './finance'
 import { movementLabels } from './model'
 import type { Account, Currency, Finance, Movement } from './model'
@@ -65,10 +65,10 @@ export function Select({ children, ...props }: ComponentProps<'select'>) {
   return <select {...props}>{children}</select>
 }
 
-export function Numeric({ id, name, value, min = 0, max, step = '0.01', required = false }: {
-  id?: string; name: string; value?: number; min?: number; max?: number; step?: string; required?: boolean;
+export function Numeric({ id, name, value, min = 0, max, step = '0.01', required = false, placeholder }: {
+  id?: string; name: string; value?: number; min?: number; max?: number; step?: string; required?: boolean; placeholder?: string;
 }) {
-  return <input id={id} type="number" name={name} min={min} max={max} step={step} defaultValue={value} required={required} inputMode="decimal" />
+  return <input id={id} type="number" name={name} min={min} max={max} step={step} defaultValue={value} required={required} placeholder={placeholder} inputMode="decimal" />
 }
 
 export function DateInput({ id, min, name = 'date', value = today() }: { id?: string; min?: string; name?: string; value?: string }) {
@@ -94,10 +94,13 @@ const fitDialog = (bounds: DialogBounds) => {
   }
 }
 
-export function Dialog({ title, onClose, children, adjustable = false }: PropsWithChildren<{ title: string; onClose: () => void; adjustable?: boolean }>) {
+export function Dialog({ title, onClose, children, adjustable = false, dismissOnBackdrop = !adjustable }: PropsWithChildren<{
+  title: string; onClose: () => void; adjustable?: boolean; dismissOnBackdrop?: boolean
+}>) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [bounds, setBounds] = useState<DialogBounds>()
+  const backdropStart = useRef(false)
   const gesture = useRef<{ kind: DialogGesture; id: number; x: number; y: number; initial: DialogBounds }>(undefined)
   useEffect(() => {
     const dialog = ref.current
@@ -132,12 +135,17 @@ export function Dialog({ title, onClose, children, adjustable = false }: PropsWi
     adjust(kind, measureDialog(ref.current), ...delta)
   }
   const pointerHandlers = { onPointerMove: move, onLostPointerCapture: () => { gesture.current = undefined } }
+  function isBackdrop(event: PointerEvent<HTMLDialogElement> | MouseEvent<HTMLDialogElement>) {
+    if (event.target !== event.currentTarget) return false
+    const { left, top, right, bottom } = event.currentTarget.getBoundingClientRect()
+    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom
+  }
   return <dialog ref={ref} className={`dialog${adjustable ? ' dialog-adjustable' : ''}`} aria-labelledby={titleId} onCancel={onClose}
     style={bounds ? { ...bounds, position: 'fixed', margin: 0, right: 'auto', bottom: 'auto' } : undefined}
+    onPointerDown={event => { backdropStart.current = dismissOnBackdrop && event.button === 0 && isBackdrop(event) }}
     onClick={event => {
-      if (event.target !== ref.current) return
-      const rect = event.currentTarget.getBoundingClientRect()
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose()
+      if (backdropStart.current && isBackdrop(event)) onClose()
+      backdropStart.current = false
     }}>
     <div className="dialog-inner">
       <div className="dialog-heading" onPointerDown={event => start(event, 'move')} {...pointerHandlers}>
@@ -149,9 +157,7 @@ export function Dialog({ title, onClose, children, adjustable = false }: PropsWi
       {adjustable ? <div className="dialog-body">{children}</div> : children}
     </div>
     {adjustable && <button type="button" className="icon-button dialog-resize" title="Cambiar tamaño de ventana" aria-label="Cambiar tamaño de ventana"
-      onPointerDown={event => start(event, 'resize')} onKeyDown={event => keyboard(event, 'resize')} {...pointerHandlers}>
-      <MoveDiagonal2 size={16} aria-hidden="true" />
-    </button>}
+      onPointerDown={event => start(event, 'resize')} onKeyDown={event => keyboard(event, 'resize')} {...pointerHandlers} />}
   </dialog>
 }
 

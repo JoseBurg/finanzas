@@ -36,6 +36,37 @@ function savingsGroups(accounts: Account[]) {
   return [...groups.values()]
 }
 
+function CardDates({ card, now }: { card: Account; now: string }) {
+  return <div className="card-dates">
+    {([[card.cut, 'Corte'], [card.due, 'Vence']] as const).map(([day, label]) => {
+      const date = day ? upcoming(day, now) : undefined
+      const near = date && date.days <= 5
+      return <span className={near ? 'badge warning' : 'badge'} key={label}>
+        {near && <Bell size={12} />}{label} {date ? date.date.split('-').slice(1).reverse().join('/') : 'sin definir'}{date?.days === 0 ? ' · hoy' : ''}
+      </span>
+    })}
+  </div>
+}
+
+function CardBalances({ state, accounts, current, now }: { state: Finance; accounts: Account[]; current: Map<string, number>; now: string }) {
+  return <div className="card-balances">{accounts.map(account => {
+    const used = Math.max(0, -(current.get(account.id) ?? 0))
+    const limit = account.limit ?? 0
+    const percent = limit ? used / limit * 100 : 0
+    const utilization = Math.round(percent)
+    const tone = !limit ? '' : utilization <= 40 ? 'positive' : utilization <= 75 ? 'warning-ink' : 'negative'
+    return <section key={account.id} className="card-currency-balance" aria-label={`Saldo ${account.currency}`}>
+      {accounts.length > 1 && <strong className="card-currency-label">{account.currency}</strong>}
+      <dl className="detail-grid"><div><dt>Balance utilizado</dt><dd>{money(used, account.currency, 2)}</dd></div><div><dt>Crédito disponible</dt><dd>{money(limit - used, account.currency, 2)}</dd></div></dl>
+      <div className="progress"><div style={{ width: `${Math.min(100, percent)}%` }} /></div>
+      <div className="card-statement" title="Saldo de cortes cerrados que queda después de los pagos registrados.">
+        Pendiente al corte: <strong className={tone}>{money(pendingAtCut(state, account, now), account.currency, 2)}</strong>
+      </div>
+      <div className="card-meta"><span>Límite {money(limit, account.currency, 2)}</span><span>{utilization}% utilizado</span></div>
+    </section>
+  })}</div>
+}
+
 export function AccountHistory({ state, account, onView }: { state: Finance; account?: Account; onView: (movement: Movement) => void }) {
   const [query, setQuery] = useState('')
   const [currency, setCurrency] = useState<'all' | Currency>('all')
@@ -47,8 +78,12 @@ export function AccountHistory({ state, account, onView }: { state: Finance; acc
   const search = query.trim().toLocaleLowerCase('es-DO')
   const movements = state.journal.filter(movement => (ids.has(movement.from ?? '') || ids.has(movement.to ?? ''))
     && movement.name.toLocaleLowerCase('es-DO').includes(search)).sort((a, b) => b.date.localeCompare(a.date))
+  const now = today()
   return <>
     <PageHeading title={account.name} subtitle={[account.institution.trim(), accounts.map(row => row.currency).join(' y ')].filter(Boolean).join(' · ')} actions={back} />
+    {account.kind === 'card' && <Panel title="Resumen de la tarjeta" className="card-history-summary" action={<CardDates card={account} now={now} />}>
+      <CardBalances state={state} accounts={accounts} current={balances(state, now)} now={now} />
+    </Panel>}
     <Panel title="Historial" className="account-history-panel" subtitle={account.kind === 'card'
       ? 'Los cargos se muestran con signo negativo y los pagos con signo positivo.'
       : 'Importes de entrada y salida en la moneda de esta cuenta.'}>
@@ -104,37 +139,17 @@ export function Accounts({ state, currency, addAccount, editAccount, addMovement
       })}</div> : <Empty text="Añade una cuenta de ahorro para empezar." />}
     </Panel>
     <Panel title="Tarjetas de crédito" subtitle="Utilización, fechas y pagos" action={<Add secondary onClick={() => addAccount('card')}>Nueva tarjeta</Add>}>
-      {cards.length ? <><BankRates institutions={cards.map(([card]) => card.institution)} /><div className="account-grid compact-account-grid">{cards.map(accounts => {
+      {cards.length ? <><BankRates institutions={cards.map(([card]) => card.institution)} /><div className="credit-account-grid">{cards.map(accounts => {
         const [a] = accounts
-        const cut = upcoming(a.cut ?? 1, now)
-        const due = upcoming(a.due ?? 1, now)
-        return <article className="account-card credit-account" key={a.id}>
+        return <article className={`account-card credit-account${accounts.length > 1 ? ' dual-currency' : ''}`} key={a.id}>
           <header className="account-card-header">
             <span className="metric-icon lilac" aria-hidden="true"><CreditCard size={19} /></span>
             <div><h3><a className="account-name-link" href={historyPath(a)}>{a.name}</a></h3><p>{[a.institution, accounts.map(row => row.currency).join(' y ')].filter(Boolean).join(' · ')}</p></div>
             <AccountControls account={a} edit={editAccount} />
           </header>
-          {accounts.map(account => {
-            const used = Math.max(0, -(current.get(account.id) ?? 0))
-            const limit = account.limit ?? 0
-            const percent = limit ? used / limit * 100 : 0
-            const utilization = Math.round(percent)
-            const tone = !limit ? '' : utilization <= 40 ? 'positive' : utilization <= 75 ? 'warning-ink' : 'negative'
-            return <section key={account.id} className="card-currency-balance" aria-label={`Saldo ${account.currency}`}>
-              {accounts.length > 1 && <strong className="card-currency-label">{account.currency}</strong>}
-              <dl className="detail-grid"><div><dt>Balance utilizado</dt><dd>{money(used, account.currency, 2)}</dd></div><div><dt>Crédito disponible</dt><dd>{money(limit - used, account.currency, 2)}</dd></div></dl>
-              <div className="progress"><div style={{ width: `${Math.min(100, percent)}%` }} /></div>
-              <div className="card-statement" title="Saldo de cortes cerrados que queda después de los pagos registrados.">
-                Pendiente al corte: <strong className={tone}>{money(pendingAtCut(state, account, now), account.currency, 2)}</strong>
-              </div>
-              <div className="card-meta"><span>Límite {money(limit, account.currency)}</span><span>{utilization}% utilizado</span></div>
-            </section>
-          })}
+          <CardBalances state={state} accounts={accounts} current={current} now={now} />
           <footer className="credit-account-footer">
-            <div className="card-dates">
-              <span className={cut.days <= 5 ? 'badge warning' : 'badge'}>{cut.days <= 5 && <Bell size={12} />}Corte {cut.date.split('-').slice(1).reverse().join('/')}{cut.days === 0 ? ' · hoy' : ''}</span>
-              <span className={due.days <= 5 ? 'badge warning' : 'badge'}>{due.days <= 5 && <Bell size={12} />}Vence {due.date.split('-').slice(1).reverse().join('/')}{due.days === 0 ? ' · hoy' : ''}</span>
-            </div>
+            <CardDates card={a} now={now} />
             <div className="card-payment-actions">
               {accounts.map(account => <button key={account.id} type="button" className="button secondary" disabled={(current.get(account.id) ?? 0) >= 0}
                 onClick={() => addMovement('card_payment', undefined, account.id)}>{accounts.length > 1 ? `Pagar en ${account.currency}` : 'Registrar pago'}</button>)}

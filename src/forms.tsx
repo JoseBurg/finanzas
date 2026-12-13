@@ -5,6 +5,7 @@ import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMon
 import { accountLabels, ids, movementLabels, pensionAssetType } from './model'
 import type { Account, AccountKind, AssetClass, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
 import { cardAccounts } from './cards'
+import { cardPaymentsThrough, pendingAtCut } from './schedule'
 import { removeRecord } from './records'
 import type { DeleteTarget } from './records'
 import { DateInput, Dialog, Field, Numeric, Select, Tabs } from './ui'
@@ -102,7 +103,7 @@ function CategoryOptions({ categories, optional: canSkip }: { categories: Catego
 }
 
 export function MovementPicker({ onChoose, onClose }: { onChoose: (kind: NewMovementKind) => void; onClose: Close }) {
-  return <Dialog title="Elige el tipo de movimiento" onClose={onClose}>
+  return <Dialog adjustable dismissOnBackdrop title="Elige el tipo de movimiento" onClose={onClose}>
     <div className="movement-picker">
       {entering.map(kind => {
         const { icon: Icon, color } = movementOptions[kind]
@@ -128,6 +129,8 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
   const [creatingCategory, setCreatingCategory] = useState(false)
   const [categoryName, setCategoryName] = useState('')
   const [categoryError, setCategoryError] = useState('')
+  const [extraExpenses, setExtraExpenses] = useState<{ id: string; date: string }[]>([])
+  const canBatch = kind === 'expense' && !original && !item
   const from = accountFor(state, source)
   const to = accountFor(state, destination)
   const categoryKind = categoryType(kind)
@@ -168,38 +171,56 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
     const principal = amount(values.get('principal'))
     const interest = amount(values.get('interest'))
     const fees = amount(values.get('fees'))
+    const total = groupedPayment(kind) ? principal + interest + fees : amount(values.get('amount'))
+    const received = crossCurrency ? amount(values.get('received')) : undefined
+    const exchange = received && from ? (from.currency === 'USD' ? received / total : total / received) : undefined
     const entry: Movement = {
       id: original?.id ?? draftId, date, kind, name: value(values, 'name'),
       from: kind !== 'income' ? source || undefined : undefined,
       to: kind !== 'expense' ? destination || undefined : undefined,
       category: categoryKind ? optional(values, 'category') : undefined,
-      amount: groupedPayment(kind) ? principal + interest + fees : amount(values.get('amount')),
+      amount: total,
       ...(groupedPayment(kind) ? { principal, interest, fees } : {}),
-      ...(crossCurrency ? { received: amount(values.get('received')) } : {}),
-      fx: (original?.date === date ? original.fx : undefined) ?? rateFor(state, date),
+      received,
+      fx: crossCurrency ? exchange && exchange > 0 && exchange <= 100000 ? exchange : undefined
+        : (original?.date === date ? original.fx : undefined) ?? rateFor(state, date),
     }
     if (item && monthOf(date) !== item.month) return setError('La confirmación debe tener una fecha dentro del mes de la partida.')
     const invalid = validateMovement(withCategories, entry)
     if (invalid) return setError(invalid)
     const next = { ...withCategories, journal: replace(state.journal, entry, row => row.id === entry.id) }
+    const extras = canBatch ? extraExpenses : []
+    for (const [index, expense] of extras.entries()) {
+      const date = value(values, `date-${expense.id}`)
+      const row: Movement = {
+        id: expense.id, date, kind: 'expense', from: source, name: value(values, `name-${expense.id}`),
+        category: optional(values, `category-${expense.id}`), amount: amount(values.get(`amount-${expense.id}`)),
+        fx: rateFor(state, date),
+      }
+      const invalid = validateMovement(next, row)
+      if (invalid) return setError(`Gasto ${index + 2}. ${invalid}`)
+      next.journal.push(row)
+    }
     if (item && rule) {
       const occurrence: Occurrence = { month: item.month, rule: rule.id, movement: entry.id, amount: item.occurrence?.amount ?? rule.amount }
       next.occurrences = replace(state.occurrences, occurrence, row => row.rule === rule.id && row.month === item.month)
     }
-    void save(next, original ? 'Movimiento actualizado.' : 'Movimiento registrado.')
+    void save(next, original ? 'Movimiento actualizado.' : extras.length ? `${extras.length + 1} gastos registrados.` : 'Movimiento registrado.')
   }
-  return <Dialog adjustable onClose={onClose} title={original ? 'Editar movimiento' : item ? 'Confirmar partida fija' : 'Nuevo movimiento'}>
+  const batching = canBatch && extraExpenses.length > 0
+  return <Dialog adjustable onClose={onClose} title={original ? 'Editar movimiento' : item ? 'Confirmar partida fija' : batching ? 'Registrar gastos' : 'Nuevo movimiento'}>
     <form className="form-grid" onSubmit={submit}>
       {!rule && <Field label="Tipo de movimiento" wide><Select value={kind} disabled={!!original} onChange={e => {
         setKind(e.target.value as MovementKind); setSource(''); setDestination(''); setSelectedCategory(undefined); closeCategory(); setError('')
       }}>{entering.map(k => <option key={k} value={k}>{movementLabels[k]}</option>)}</Select></Field>}
-      <Field label="Concepto" wide><input name="name" required maxLength={100} defaultValue={original?.name ?? rule?.name ?? config.suggestedName} placeholder="Ej. Compra semanal" /></Field>
       {kind !== 'income' && <Field label="Cuenta de origen"><Select required value={source} onChange={e => { setSource(e.target.value); if (destination && !destinations(state, kind, accountFor(state, e.target.value)).some(a => a.id === destination)) setDestination('') }}>
         <AccountOptions accounts={sources(state, kind)} />
       </Select></Field>}
       {kind !== 'expense' && <Field label="Cuenta de destino"><Select required value={destination} onChange={e => setDestination(e.target.value)}>
         <AccountOptions accounts={destinations(state, kind, from)} />
       </Select></Field>}
+      {batching && <p className="form-tip wide">Todos los gastos se cargarán a la cuenta de origen seleccionada.</p>}
+      <Field label={batching ? 'Concepto del gasto 1' : 'Concepto'} wide><input name="name" required maxLength={100} defaultValue={original?.name ?? rule?.name ?? config.suggestedName} placeholder="Ej. Compra semanal" /></Field>
       {categoryKind && <div className="movement-category wide">
         <Field label="Categoría"><Select name="category" required={kind !== 'transfer'} value={categoryId}
           onChange={event => setSelectedCategory(event.target.value)}>
@@ -228,8 +249,21 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
         </> : <Field label={`Importe (${native})`}><Numeric key={kind === 'card_payment' && !original && suggestion ? native : kind} name="amount" min={0.01} value={original ? original.amount / 100 : planned && (kind !== 'card_payment' || !!rule || !crossCurrency) ? planned / 100 : undefined} required /></Field>}
         {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric name="received" min={0.01} value={original?.received ? original.received / 100 : suggestion && kind === 'card_payment' ? suggestion / 100 : undefined} required /></Field>}
       </div>
+      {batching && extraExpenses.map((expense, index) => <fieldset className="form-grid expense-row wide" key={expense.id}>
+        <legend>Gasto {index + 2}</legend>
+        <Field label="Concepto"><input name={`name-${expense.id}`} required maxLength={100} placeholder="Ej. Combustible" /></Field>
+        <Field label="Categoría"><Select name={`category-${expense.id}`} required><CategoryOptions categories={choices} /></Select></Field>
+        <Field label="Fecha"><DateInput name={`date-${expense.id}`} min={earliest} value={expense.date} /></Field>
+        <Field label={`Importe (${native})`}><Numeric name={`amount-${expense.id}`} min={0.01} required /></Field>
+        <button type="button" className="icon-button wide" aria-label={`Quitar gasto ${index + 2}`}
+          onClick={() => setExtraExpenses(rows => rows.filter(row => row.id !== expense.id))}><Trash2 size={16} /></button>
+      </fieldset>)}
+      {canBatch && <div className="batch-expense-actions wide">
+        <button type="button" className="button secondary" onClick={() => setExtraExpenses(rows => [...rows, { id: uid(), date }])}><Plus size={15} />Añadir otro gasto</button>
+        {batching && <span className="form-tip">{extraExpenses.length + 1} gastos en este registro</span>}
+      </div>}
       {!state.accounts.length && <p className="form-tip wide">Crea una cuenta en Cuentas y tarjetas antes de registrar movimientos.</p>}
-      <FormActions error={error} busy={busy} button={item && !original ? 'Confirmar partida' : 'Guardar movimiento'} onClose={onClose} onDelete={original ? () => onDelete({ type: 'movement', movement: original }) : undefined} />
+      <FormActions error={error} busy={busy} button={batching ? `Guardar ${extraExpenses.length + 1} gastos` : item && !original ? 'Confirmar partida' : 'Guardar movimiento'} onClose={onClose} onDelete={original ? () => onDelete({ type: 'movement', movement: original }) : undefined} />
     </form>
   </Dialog>
 }
@@ -257,6 +291,7 @@ export function CreditCardForm({ state, existing, commit, onClose, onDelete }: {
       cardGroup: mode === 'both' ? existing?.cardGroup ?? uid() : undefined,
     }
     const next = { ...state }
+    const now = today()
     for (const currency of currencies) {
       const old = accountIn(currency)
       const opening = amount(data.get(`opening-${currency}`))
@@ -266,8 +301,19 @@ export function CreditCardForm({ state, existing, commit, onClose, onDelete }: {
       }
       const opened = old?.opened ?? value(data, existing ? `opened-${currency}` : 'opened')
       const account: Account = { ...common, id: old?.id ?? uid(), kind: 'card', currency, opened, limit }
-      next.accounts = replace(next.accounts, account, row => row.id === account.id)
       next.journal = withOpening(next, account, opening, openingFor(next.journal, old?.id))
+      const reported = optional(data, `statement-${currency}`)
+      if (reported !== undefined) {
+        const pending = amount(reported)
+        const used = Math.max(0, -(balances(next, now).get(account.id) ?? 0))
+        const unchanged = old && pendingAtCut(state, old, now) === pending
+        if (!Number.isSafeInteger(pending) || pending < 0 || (!unchanged && pending > used)) {
+          return setError(`El pendiente al corte en ${currency} debe estar entre cero y el balance utilizado.`)
+        }
+        account.cardStatement = unchanged ? old.cardStatement
+          : { date: now, amount: pending, paid: cardPaymentsThrough(next, account, now) }
+      }
+      next.accounts = replace(next.accounts, account, row => row.id === account.id)
     }
     const balanceError = validateBalances(next)
     if (balanceError) return setError(balanceError)
@@ -299,8 +345,11 @@ export function CreditCardForm({ state, existing, commit, onClose, onDelete }: {
           {existing && !account && <Field label={`Fecha de apertura (${currency})`} wide><DateInput name={`opened-${currency}`} /></Field>}
           <Field label={`Balance utilizado inicial (${currency})`}><Numeric name={`opening-${currency}`} value={Math.abs(opening?.amount ?? 0) / 100} required /></Field>
           <Field label={`Límite de crédito (${currency})`}><Numeric name={`limit-${currency}`} min={0.01} value={account?.limit === undefined ? undefined : account.limit / 100} required /></Field>
+          <Field label={`Pendiente al corte (${currency})`} wide><Numeric name={`statement-${currency}`}
+            value={account ? pendingAtCut(state, account, today()) / 100 : undefined} placeholder="Cálculo automático" /></Field>
         </fieldset>
       })}
+      <p className="form-tip wide">Puedes indicar lo que queda por pagar del último estado de cuenta. Si dejas el campo vacío, Pulso lo calcula con los movimientos registrados.</p>
       <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'account', account: existing }) : undefined} />
     </form>
   </Dialog>
@@ -665,7 +714,7 @@ export function MovementDetail({ state, movement, onClose, onEdit, onDelete }: {
       {groupedPayment(movement.kind) && <><div><dt>Capital</dt><dd>{money(movement.principal ?? 0, native, 2)}</dd></div><div><dt>Interés</dt><dd>{money(movement.interest ?? 0, native, 2)}</dd></div>
         {movement.kind === 'debt_payment' && <div><dt>Otros cargos</dt><dd>{money(movement.fees ?? 0, native, 2)}</dd></div>}</>}
     </dl>
-    {movement.fx && (from?.currency === 'USD' || to?.currency === 'USD') && <p className="form-tip"><ArrowRightLeft size={14} /> Tasa registrada {movement.fx} RD$ por US$ 1</p>}
+    {movement.fx && (from?.currency === 'USD' || to?.currency === 'USD') && <p className="form-tip"><ArrowRightLeft size={14} /> Tasa registrada {numberText(movement.fx, 6)} RD$ por US$ 1</p>}
     <div className="form-actions movement-actions">
       {movement.kind !== 'opening' && <button type="button" className="button danger delete-action" onClick={() => onDelete({ type: 'movement', movement })}><Trash2 size={15} />Eliminar</button>}
       <button type="button" className="button secondary" onClick={onEdit}><Edit3 size={15} />{movement.kind === 'opening' ? 'Editar saldo inicial' : 'Editar movimiento'}</button>

@@ -292,12 +292,19 @@ td small { display: block; margin-top: 2px; font-size: 9.5px; }
 .account-card-header h3 { margin: 0; line-height: 1.3; }
 .account-card-header p { margin: 1px 0 0; line-height: 1.3; }
 .credit-account .detail-grid, .position-card .detail-grid { margin: 0; }
-.card-currency-balance { display: grid; gap: 5px; }
-.card-currency-balance + .card-currency-balance { border-top: 1px solid var(--border); padding-top: 9px; }
+.credit-account-grid { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+.credit-account-grid .credit-account { flex: 0 1 262px; width: 100%; min-width: 0; }
+.credit-account-grid .dual-currency { flex-basis: 536px; }
+.card-balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; min-width: 0; }
+.card-currency-balance { display: grid; gap: 5px; min-width: 0; }
+.card-balances:has(.card-currency-balance + .card-currency-balance) .card-currency-balance,
+.card-history-summary .card-currency-balance { border: 1px solid var(--border); padding: 9px; border-radius: 9px; }
+.card-history-summary .card-balances { max-width: 600px; }
+.card-history-summary .card-dates { flex: initial; }
 .card-currency-label { font-size: 11px; font-weight: 850; }
 .card-statement { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; font-size: 11px; color: var(--muted); }
 .card-statement strong { font-size: 12px; font-weight: 850; overflow-wrap: anywhere; }
-.credit-account .progress { margin: 0 0 4px; }
+.card-currency-balance .progress { margin: 0 0 4px; }
 .credit-account-footer, .position-card-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: auto; }
 .card-payment-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
 .credit-account-footer .button, .position-card-footer .button { padding-inline: 9px; }
@@ -370,12 +377,15 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
 .dialog-inner { padding: 21px; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
 .dialog-heading h2 { margin: 0; font-size: 19px; font-weight: 900; letter-spacing: -.035em; }
-.dialog-adjustable[open] { display: flex; overflow: hidden; }
+.dialog-adjustable[open] { display: flex; overflow: hidden; background: color-mix(in srgb, var(--panel) 93%, transparent); }
+.dialog-adjustable::backdrop { background: #09152c26; }
 .dialog-adjustable .dialog-inner { display: flex; flex-direction: column; width: 100%; min-height: 0; padding-bottom: 34px; }
 .dialog-adjustable .dialog-heading { flex: none; cursor: move; touch-action: none; user-select: none; }
 .dialog-adjustable .dialog-heading h2 { flex: 1; }
 .dialog-body { min-height: 0; overflow: auto; padding: 3px; margin: -3px; }
-.dialog-resize { position: absolute; right: 3px; bottom: 3px; cursor: nwse-resize; touch-action: none; }
+.dialog-resize { position: absolute; right: 1px; bottom: 1px; width: 34px; height: 34px; cursor: nwse-resize; touch-action: none; }
+.dialog-resize::before, .dialog-resize::after { content: ''; position: absolute; right: 5px; bottom: 8px; width: 10px; height: 1.5px; border-radius: 1px; background: currentColor; transform: rotate(-45deg); }
+.dialog-resize::before { right: 6px; bottom: 10px; width: 14px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .form-grid .field :is(input, select, textarea) { font-size: 12px; }
 .movement-category { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
@@ -384,6 +394,10 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
 .inline-category { display: grid; gap: 7px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
 .inline-category-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .movement-values { column-gap: 20px; row-gap: 14px; margin-top: 3px; }
+.expense-row { padding: 9px 10px 10px; border: 1px solid var(--border); border-radius: 9px; min-inline-size: 0; }
+.expense-row legend { padding-inline: 4px; font-size: 11px; font-weight: 850; }
+.expense-row .icon-button { justify-self: end; }
+.batch-expense-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
 .card-form-balance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; min-width: 0; margin: 0; border: 1px solid var(--border); border-radius: 9px; padding: 8px; }
 .card-form-balance legend { padding-inline: 4px; font-size: 11px; font-weight: 850; }
 .wide, .form-actions { grid-column: 1 / -1; }

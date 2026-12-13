@@ -17,7 +17,7 @@ npm run build
 
 La configuración de producción de este repositorio incluye la URL de Supabase y su clave publicable en `.env.production`. Para usar otro proyecto, crea `.env.local` con los campos de `.env.example`. En GitHub Actions puedes definir las variables de repositorio `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` para sustituirlas. La interfaz utiliza una clave publicable o `anon`. Las credenciales de administración se usan únicamente en el panel de Supabase.
 
-1. Ejecuta los archivos de `supabase/migrations/` en orden y una sola vez en el SQL Editor del proyecto de Supabase. La segunda migración amplía los tipos de activo en proyectos que ya usan el esquema inicial.
+1. Ejecuta los archivos de `supabase/migrations/` en orden en el SQL Editor del proyecto de Supabase. En una instalación existente, aplica solo las migraciones pendientes. `202612130001_optional_movement_fx.sql` habilita el registro de movimientos sin tasa.
 2. En **Authentication → URL Configuration**, guarda la URL final de GitHub Pages con su ruta y barra final como **Site URL**.
 3. En GitHub, selecciona **Settings → Pages → GitHub Actions** y ejecuta **Publicar en GitHub Pages**. El archivo de Vite usa rutas relativas y la app navega con enlaces con hash para que funcione en `/finanzas/`.
 4. Abre la aplicación y entra a **Configuración → Iniciar sesión**. Si las confirmaciones de correo están habilitadas, el alta requiere abrir el enlace que envía Supabase. La disponibilidad de correos depende de la configuración de SMTP del proyecto.
@@ -35,7 +35,7 @@ Las tablas `pulso_*` usan RLS y claves foráneas por titular. `pulso_save` compr
 | Cobro de préstamo a terceros | Aumenta el efectivo y reduce la cuenta por cobrar por el capital devuelto. | Interés cobrado. |
 | Variación de precio | Actualiza la valoración de la posición. | Sin efecto hasta su realización. |
 
-- Los movimientos guardan importes en centavos en sus monedas originales. El patrimonio usa el tipo de cambio de la fecha consultada y el resultado conserva la tasa registrada por operación. Las compras y cobros en USD requieren una tasa para la fecha.
+- Los movimientos guardan importes en centavos en sus monedas originales. Una compra en USD puede guardarse sin tasa. Para convertir un resultado, Pulso usa la tasa de la operación o una tasa disponible para esa fecha. Los pagos y transferencias entre monedas conservan por separado el importe de origen y el recibido.
 - La liquidez corriente usa los saldos de tarjeta y el capital proyectado de las deudas a 12 meses. La cobertura de gastos usa hasta tres meses cerrados. Los cocientes sin denominador se muestran con un guion.
 - Las partidas fijas se generan al consultar el mes. Cada combinación regla-mes admite una única confirmación. La comparación de presupuesto incluye las cuotas completas y las asignaciones a ahorro. Esos importes tienen el efecto contable indicado arriba.
 - Los intereses históricos de deuda se estiman sobre el saldo diario con base de 365 días. La tabla de amortización usa tasa anual dividida entre 12 y ajusta el capital restante en la última cuota.
@@ -45,7 +45,7 @@ Las tablas `pulso_*` usan RLS y claves foráneas por titular. `pulso_save` compr
 - **Editar** permite corregir los registros o eliminarlos. Eliminar una cuenta, deuda o préstamo quita también sus movimientos, reglas vinculadas y valoraciones. La confirmación muestra el alcance y la validación evita que otros saldos queden inconsistentes.
 - Eliminar una regla conserva los movimientos confirmados. Eliminar un movimiento confirmado libera su partida para volver a registrarla.
 
-- **Calendario** separa pagos y gastos, ingresos y transferencias. Las partidas fijas confirmadas se consultan en su fecha programada y quedan fuera del semáforo. Para tarjetas, el calendario estima el saldo por corte con los movimientos registrados y aplica los pagos a los cortes más antiguos. Las cuotas sin partida fija y los intereses por cobrar son proyecciones.
+- **Calendario** separa pagos y gastos, ingresos y transferencias. Las partidas fijas confirmadas se consultan en su fecha programada y quedan fuera del semáforo. Para tarjetas, el calendario estima el saldo por corte y aplica los pagos a los cortes más antiguos. El pendiente declarado al editar una tarjeta concilia la parte ya facturada del saldo, sin crear un movimiento. Las cuotas sin partida fija y los intereses por cobrar son proyecciones.
 
 ## Cotizaciones en USD
 
