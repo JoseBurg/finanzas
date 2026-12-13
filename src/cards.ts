@@ -1,5 +1,11 @@
 import type { Account } from './model.ts'
 
+export function cardCredit(card: Account, balance: number) {
+  const limit = card.limit ?? 0
+  const used = Math.max(0, -balance)
+  return { limit, used, available: limit - used }
+}
+
 export function cardAccounts(accounts: Account[], card: Account) {
   return card.kind === 'card' && card.cardGroup
     ? accounts.filter(account => account.kind === 'card' && account.cardGroup === card.cardGroup)

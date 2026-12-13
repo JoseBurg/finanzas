@@ -56,9 +56,16 @@ export function Tabs<T extends string>({ value, values, set }: { value: T; value
   )}</div>
 }
 
-export function Field({ label, children, wide = false }: { label: string; wide?: boolean; children: ReactElement<{ id?: string }> }) {
+export function Field({ label, children, wide = false, description }: {
+  label: string; wide?: boolean; description?: string; children: ReactElement<{ id?: string; 'aria-describedby'?: string }>
+}) {
   const id = useId()
-  return <div className={`field ${wide ? 'wide' : ''}`}><label htmlFor={id}>{label}</label>{cloneElement(children, { id })}</div>
+  const descriptionId = `${id}-description`
+  return <div className={`field ${wide ? 'wide' : ''}`}>
+    <label htmlFor={id}>{label}</label>
+    {cloneElement(children, description ? { id, 'aria-describedby': descriptionId } : { id })}
+    {description && <small id={descriptionId} className="field-description">{description}</small>}
+  </div>
 }
 
 export function Select({ children, ...props }: ComponentProps<'select'>) {

@@ -1,10 +1,10 @@
 import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, ChevronRight, CreditCard, Edit3, Landmark, Plus, ShoppingBag, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthOf, numberText, pensionSalary, pensionSchedule, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
 import { accountLabels, ids, movementLabels, pensionAssetType } from './model'
 import type { Account, AccountKind, AssetClass, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
-import { cardAccounts } from './cards'
+import { cardAccounts, cardCredit } from './cards'
 import { cardPaymentsThrough, pendingAtCut } from './schedule'
 import { removeRecord } from './records'
 import type { DeleteTarget } from './records'
@@ -92,10 +92,25 @@ function FormActions({ error, busy, button = 'Guardar', onClose, onDelete }: { e
   </div>
 }
 
+const accountOptionOrder = new Intl.Collator('es-DO', { sensitivity: 'base', numeric: true })
+
 function AccountOptions({ accounts }: { accounts: Account[] }) {
-  return <><option value="">Selecciona una cuenta</option>{accounts.map(a => <option key={a.id} value={a.id}>
-    {[a.institution.trim(), a.name, a.currency].filter(Boolean).join(' · ')}
-  </option>)}</>
+  const options = accounts.map(({ id, institution, name, currency }) => ({
+    id, label: [institution.trim(), name, currency].filter(Boolean).join(' · '),
+  })).sort((a, b) => accountOptionOrder.compare(a.label, b.label))
+
+  return <><option value="">Selecciona una cuenta</option>{options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</>
+}
+
+function accountBalanceDescription(account: Account | undefined, current: Map<string, number>) {
+  if (!account) return
+  const balance = current.get(account.id) ?? 0
+  if (account.kind === 'card') {
+    if (account.limit === undefined) return 'Límite de crédito sin registrar'
+    return `Crédito disponible · ${money(cardCredit(account, balance).available, account.currency, 2)}`
+  }
+  if (account.kind === 'debt' || account.kind === 'loan') return `Saldo pendiente · ${money(Math.abs(balance), account.currency, 2)}`
+  return `Saldo actual · ${money(balance, account.currency, 2)}`
 }
 
 function CategoryOptions({ categories, optional: canSkip }: { categories: Category[]; optional?: boolean }) {
@@ -137,14 +152,16 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
   const canBatch = kind === 'expense' && !original && !item
   const from = accountFor(state, source)
   const to = accountFor(state, destination)
+  const now = today()
+  const current = useMemo(() => balances(state, now), [state, now])
   const categoryKind = categoryType(kind)
   const withCategories = draftCategories.length ? { ...state, categories: [...state.categories, ...draftCategories] } : state
   const cat = original?.category ?? rule?.category ?? (kind === 'debt_payment' ? ids.loanPayment : kind === 'loan_receipt' ? ids.loanInterest : kind === 'income' && to?.kind === 'yield' ? ids.yieldInterest : undefined)
   const choices = categoryChoices(withCategories, kind, cat)
   const categoryId = choices.some(row => row.id === (selectedCategory ?? cat)) ? selectedCategory ?? cat : ''
   const earliest = [from?.opened, to?.opened, item ? `${item.month}-01` : undefined].filter(Boolean).sort().at(-1)
-  const scheduled = item ? inMonth(item.month, item.rule.day) : today()
-  const [date, setDate] = useState(original?.date ?? (item && scheduled > today() ? today() : scheduled))
+  const scheduled = item ? inMonth(item.month, item.rule.day) : now
+  const [date, setDate] = useState(original?.date ?? (item && scheduled > now ? now : scheduled))
   const crossCurrency = !!from && !!to && from.currency !== to.currency
   const native = (kind === 'loan_receipt' ? to : from ?? to)?.currency ?? 'DOP'
   const suggestion = kind === config.kind ? config.suggestedAmount : undefined
@@ -221,10 +238,10 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
       {!rule && <Field label="Tipo de movimiento" wide><Select value={kind} disabled={!!original} onChange={e => {
         setKind(e.target.value as MovementKind); setSource(''); setDestination(''); setSelectedCategory(undefined); closeCategory(); setError('')
       }}>{entering.map(k => <option key={k} value={k}>{movementLabels[k]}</option>)}</Select></Field>}
-      {kind !== 'income' && <Field label="Cuenta de origen"><Select required value={source} onChange={e => { setSource(e.target.value); if (destination && !destinations(state, kind, accountFor(state, e.target.value)).some(a => a.id === destination)) setDestination('') }}>
+      {kind !== 'income' && <Field label="Cuenta de origen" description={accountBalanceDescription(from, current)}><Select className="movement-account-select" required value={source} onChange={e => { setSource(e.target.value); if (destination && !destinations(state, kind, accountFor(state, e.target.value)).some(a => a.id === destination)) setDestination('') }}>
         <AccountOptions accounts={sources(state, kind)} />
       </Select></Field>}
-      {kind !== 'expense' && <Field label="Cuenta de destino"><Select required value={destination} onChange={e => setDestination(e.target.value)}>
+      {kind !== 'expense' && <Field label="Cuenta de destino" description={accountBalanceDescription(to, current)}><Select className="movement-account-select" required value={destination} onChange={e => setDestination(e.target.value)}>
         <AccountOptions accounts={destinations(state, kind, from)} />
       </Select></Field>}
       {batching && <p className="form-tip wide">Todos los gastos se cargarán a la cuenta de origen seleccionada.</p>}
@@ -248,7 +265,7 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
         <p className="form-tip">La categoría se guardará con el movimiento.</p>
       </div>}
       <div className="form-grid movement-values wide">
-        <Field label="Fecha"><input required type="date" value={date} min={earliest} max={item && monthEnd(item.month) < today() ? monthEnd(item.month) : today()} onChange={e => setDate(e.target.value)} /></Field>
+        <Field label="Fecha"><input required type="date" value={date} min={earliest} max={item && monthEnd(item.month) < now ? monthEnd(item.month) : now} onChange={e => setDate(e.target.value)} /></Field>
         {groupedPayment(kind) ? <>
           <Field label={`${kind === 'loan_receipt' ? 'Capital devuelto' : 'Abono a capital'} (${native})`}><Numeric name="principal" value={original ? (original.principal ?? 0) / 100 : planned && suggestedInterest !== undefined ? (planned - suggestedInterest) / 100 : 0} required /></Field>
           <Field label={`Interés ${kind === 'loan_receipt' ? 'cobrado' : 'pagado'} (${native})`}><Numeric name="interest" value={original ? (original.interest ?? 0) / 100 : (kind === 'loan_receipt' ? planned ?? 0 : suggestedInterest ?? 0) / 100} required /></Field>
