@@ -502,6 +502,18 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
   .budget-row { grid-template-columns: minmax(100px, .9fr) minmax(32px, .5fr) auto; gap: 6px; }
   .budget-amounts { min-width: 68px; }
   .summary-banner small { display: none; }
+
+  .dialog-compact-mobile { width: min(520px, calc(100% - 16px)); max-width: calc(100% - 16px); height: fit-content; max-height: calc(100dvh - 16px); }
+  .dialog-compact-mobile .dialog-inner { padding: 10px 12px 25px; }
+  .dialog-compact-mobile .dialog-heading { margin-bottom: 7px; }
+  .dialog-compact-mobile .dialog-heading h2 { font-size: 17px; }
+  .dialog-compact-mobile .dialog-body { overscroll-behavior: contain; }
+  .movement-form, .movement-form .form-grid { gap: 8px; }
+  .movement-form .field { gap: 3px; }
+  .movement-form .field :is(input, select, textarea) { min-height: 40px; padding: 5px 7px; font-size: 16px; }
+  .movement-form:is([data-kind="expense"], [data-kind="income"]) > .field:has(> .movement-account-select) { grid-column: 1 / -1; }
+  .movement-form .movement-values { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 0; }
+  .movement-form .form-actions { margin-top: 0; padding-inline-end: 20px; }
 }
 
 @media (max-width: 420px) {

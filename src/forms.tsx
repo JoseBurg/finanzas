@@ -233,8 +233,8 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
     void save(next, original ? 'Movimiento actualizado.' : extras.length ? `${extras.length + 1} gastos registrados.` : 'Movimiento registrado.')
   }
   const batching = canBatch && extraExpenses.length > 0
-  return <Dialog adjustable onClose={onClose} title={original ? 'Editar movimiento' : item ? 'Confirmar partida fija' : batching ? 'Registrar gastos' : 'Nuevo movimiento'}>
-    <form className="form-grid" onSubmit={submit}>
+  return <Dialog adjustable compactOnMobile onClose={onClose} title={original ? 'Editar movimiento' : item ? 'Confirmar partida fija' : batching ? 'Registrar gastos' : 'Nuevo movimiento'}>
+    <form className="form-grid movement-form" data-kind={kind} onSubmit={submit}>
       {!rule && <Field label="Tipo de movimiento" wide><Select value={kind} disabled={!!original} onChange={e => {
         setKind(e.target.value as MovementKind); setSource(''); setDestination(''); setSelectedCategory(undefined); closeCategory(); setError('')
       }}>{entering.map(k => <option key={k} value={k}>{movementLabels[k]}</option>)}</Select></Field>}

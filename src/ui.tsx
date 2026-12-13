@@ -101,12 +101,14 @@ const fitDialog = (bounds: DialogBounds) => {
   }
 }
 
-export function Dialog({ title, onClose, children, adjustable = false, dismissOnBackdrop = !adjustable }: PropsWithChildren<{
-  title: string; onClose: () => void; adjustable?: boolean; dismissOnBackdrop?: boolean
+export function Dialog({ title, onClose, children, adjustable = false, compactOnMobile = false, dismissOnBackdrop = !adjustable }: PropsWithChildren<{
+  title: string; onClose: () => void; adjustable?: boolean; compactOnMobile?: boolean; dismissOnBackdrop?: boolean
 }>) {
   const ref = useRef<HTMLDialogElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const [bounds, setBounds] = useState<DialogBounds>()
+  const [keyboardViewport, setKeyboardViewport] = useState<{ top: number; height: number }>()
   const backdropStart = useRef(false)
   const gesture = useRef<{ kind: DialogGesture; id: number; x: number; y: number; initial: DialogBounds }>(undefined)
   useEffect(() => {
@@ -120,6 +122,33 @@ export function Dialog({ title, onClose, children, adjustable = false, dismissOn
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
   }, [adjustable])
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!compactOnMobile || !viewport) return
+
+    const updateViewport = () => {
+      const keyboardOpen = window.innerWidth <= 640 && Math.abs(viewport.scale - 1) < 0.05
+        && window.innerHeight - viewport.height > 100
+      setKeyboardViewport(keyboardOpen ? { top: viewport.offsetTop + 8, height: viewport.height - 16 } : undefined)
+    }
+
+    updateViewport()
+    viewport.addEventListener('resize', updateViewport)
+    viewport.addEventListener('scroll', updateViewport)
+    return () => {
+      viewport.removeEventListener('resize', updateViewport)
+      viewport.removeEventListener('scroll', updateViewport)
+    }
+  }, [compactOnMobile])
+  useEffect(() => {
+    const body = bodyRef.current
+    const focused = document.activeElement
+    if (!keyboardViewport || !body || !focused || !body.contains(focused)) return
+    const field = focused.getBoundingClientRect()
+    const area = body.getBoundingClientRect()
+    if (field.bottom > area.bottom - 6) body.scrollTop += field.bottom - area.bottom + 6
+    else if (field.top < area.top + 6) body.scrollTop += field.top - area.top - 6
+  }, [keyboardViewport])
   function adjust(kind: DialogGesture, initial: DialogBounds, x: number, y: number) {
     setBounds(fitDialog(kind === 'move'
       ? { ...initial, left: initial.left + x, top: initial.top + y }
@@ -147,8 +176,11 @@ export function Dialog({ title, onClose, children, adjustable = false, dismissOn
     const { left, top, right, bottom } = event.currentTarget.getBoundingClientRect()
     return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom
   }
-  return <dialog ref={ref} className={`dialog${adjustable ? ' dialog-adjustable' : ''}`} aria-labelledby={titleId} onCancel={onClose}
-    style={bounds ? { ...bounds, position: 'fixed', margin: 0, right: 'auto', bottom: 'auto' } : undefined}
+  return <dialog ref={ref} className={`dialog${adjustable ? ' dialog-adjustable' : ''}${compactOnMobile ? ' dialog-compact-mobile' : ''}`}
+    aria-labelledby={titleId} onCancel={onClose} style={{
+      ...(bounds ? { ...bounds, position: 'fixed', margin: 0, right: 'auto', bottom: 'auto' } : {}),
+      ...(keyboardViewport ? { position: 'fixed', top: keyboardViewport.top, bottom: 'auto', maxHeight: keyboardViewport.height, marginBlock: 0 } : {}),
+    }}
     onPointerDown={event => { backdropStart.current = dismissOnBackdrop && event.button === 0 && isBackdrop(event) }}
     onClick={event => {
       if (backdropStart.current && isBackdrop(event)) onClose()
@@ -161,7 +193,7 @@ export function Dialog({ title, onClose, children, adjustable = false, dismissOn
           onKeyDown={event => keyboard(event, 'move')}><GripHorizontal size={20} aria-hidden="true" /></button>}
         <button type="button" className="icon-button" data-dialog-close onClick={onClose} aria-label="Cerrar"><X size={20} /></button>
       </div>
-      {adjustable ? <div className="dialog-body">{children}</div> : children}
+      {adjustable ? <div ref={bodyRef} className="dialog-body">{children}</div> : children}
     </div>
     {adjustable && <button type="button" className="icon-button dialog-resize" title="Cambiar tamaño de ventana" aria-label="Cambiar tamaño de ventana"
       onPointerDown={event => start(event, 'resize')} onKeyDown={event => keyboard(event, 'resize')} {...pointerHandlers} />}
