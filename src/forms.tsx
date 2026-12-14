@@ -17,6 +17,7 @@ type Delete = (target: DeleteTarget) => void
 const uid = () => crypto.randomUUID()
 const value = (data: FormData, key: string) => String(data.get(key) ?? '').trim()
 const optional = (data: FormData, key: string) => value(data, key) || undefined
+const decimalInput = (cents?: number) => cents === undefined ? '' : String(cents / 100)
 const n = (data: FormData, key: string) => Number(data.get(key) ?? 0)
 const replace = <T,>(list: T[], row: T, matches: (item: T) => boolean) => list.some(matches) ? list.map(item => matches(item) ? row : item) : [...list, row]
 const openingFor = (journal: Movement[], id?: string) => id ? journal.find(m => m.kind === 'opening' && m.to === id) : undefined
@@ -143,6 +144,8 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
   const [kind, setKind] = useState<MovementKind>(original?.kind ?? config.kind ?? rule?.kind ?? 'expense')
   const [source, setSource] = useState(original?.from ?? rule?.from ?? config.from ?? '')
   const [destination, setDestination] = useState(original?.to ?? rule?.to ?? config.to ?? '')
+  const [cardAmount, setCardAmount] = useState<string>()
+  const [debitAmount, setDebitAmount] = useState<string>()
   const [draftCategories, setDraftCategories] = useState<Category[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string>()
   const [creatingCategory, setCreatingCategory] = useState(false)
@@ -166,6 +169,20 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
   const native = (kind === 'loan_receipt' ? to : from ?? to)?.currency ?? 'DOP'
   const suggestion = kind === config.kind ? config.suggestedAmount : undefined
   const planned = rule ? item?.occurrence?.amount ?? rule.amount : suggestion
+  const paymentCard = kind === 'card_payment' && to?.kind === 'card' ? to : undefined
+  const cutAmount = useMemo(() => {
+    if (!paymentCard || !date || date > now) return 0
+    const ledger = original ? { ...state, journal: state.journal.filter(row => row.id !== original.id) } : state
+    return pendingAtCut(ledger, paymentCard, date)
+  }, [paymentCard, date, now, original, state])
+  const cardInput = {
+    inputValue: cardAmount ?? decimalInput(original?.received ?? original?.amount ?? (rule && crossCurrency ? undefined : planned)),
+    onValueChange: setCardAmount,
+  }
+  const debitInput = {
+    inputValue: debitAmount ?? decimalInput(original?.amount ?? (rule ? planned : undefined)),
+    onValueChange: setDebitAmount,
+  }
   const suggestedInterest = kind === 'debt_payment' && to && planned
     ? Math.min(planned, Math.round(Math.max(0, -(balances(state, date).get(to.id) ?? 0)) * (to.apr ?? 0) / 1200)) : undefined
   const [draftId] = useState(uid)
@@ -236,14 +253,28 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
   return <Dialog adjustable compactOnMobile onClose={onClose} title={original ? 'Editar movimiento' : item ? 'Confirmar partida fija' : batching ? 'Registrar gastos' : 'Nuevo movimiento'}>
     <form className="form-grid movement-form" data-kind={kind} onSubmit={submit}>
       {!rule && <Field label="Tipo de movimiento" wide><Select value={kind} disabled={!!original} onChange={e => {
-        setKind(e.target.value as MovementKind); setSource(''); setDestination(''); setSelectedCategory(undefined); closeCategory(); setError('')
+        setKind(e.target.value as MovementKind); setSource(''); setDestination(''); setCardAmount(undefined); setDebitAmount(undefined)
+        setSelectedCategory(undefined); closeCategory(); setError('')
       }}>{entering.map(k => <option key={k} value={k}>{movementLabels[k]}</option>)}</Select></Field>}
-      {kind !== 'income' && <Field label="Cuenta de origen" description={accountBalanceDescription(from, current)}><Select className="movement-account-select" required value={source} onChange={e => { setSource(e.target.value); if (destination && !destinations(state, kind, accountFor(state, e.target.value)).some(a => a.id === destination)) setDestination('') }}>
+      {kind !== 'income' && <Field label="Cuenta de origen" description={accountBalanceDescription(from, current)}><Select className="movement-account-select" required value={source} onChange={e => {
+        const account = accountFor(state, e.target.value)
+        setSource(e.target.value)
+        if (kind === 'card_payment' && from && from.currency !== account?.currency) setDebitAmount('')
+        if (destination && !destinations(state, kind, account).some(a => a.id === destination)) setDestination('')
+      }}>
         <AccountOptions accounts={sources(state, kind)} />
       </Select></Field>}
-      {kind !== 'expense' && <Field label="Cuenta de destino" description={accountBalanceDescription(to, current)}><Select className="movement-account-select" required value={destination} onChange={e => setDestination(e.target.value)}>
-        <AccountOptions accounts={destinations(state, kind, from)} />
-      </Select></Field>}
+      {kind !== 'expense' && <Field label="Cuenta de destino"
+        description={paymentCard ? `Pendiente al corte · ${money(cutAmount, paymentCard.currency, 2)}` : accountBalanceDescription(to, current)}
+        descriptionAction={paymentCard && cutAmount > 0 && <button type="button" className="text-button field-action"
+          onClick={() => { setCardAmount(decimalInput(cutAmount)); setError('') }}>Usar monto al corte</button>}>
+        <Select className="movement-account-select" required value={destination} onChange={e => {
+          setDestination(e.target.value)
+          if (kind === 'card_payment') { setCardAmount(''); setDebitAmount('') }
+        }}>
+          <AccountOptions accounts={destinations(state, kind, from)} />
+        </Select>
+      </Field>}
       {batching && <p className="form-tip wide">Todos los gastos se cargarán a la cuenta de origen seleccionada.</p>}
       <Field label={batching ? 'Concepto del gasto 1 (opcional)' : 'Concepto (opcional)'} wide><input name="name" maxLength={100} defaultValue={original?.name ?? rule?.name ?? config.suggestedName} placeholder="Ej. Compra semanal" /></Field>
       {categoryKind && <div className="movement-category wide">
@@ -271,8 +302,10 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
           <Field label={`Interés ${kind === 'loan_receipt' ? 'cobrado' : 'pagado'} (${native})`}><Numeric name="interest" value={original ? (original.interest ?? 0) / 100 : (kind === 'loan_receipt' ? planned ?? 0 : suggestedInterest ?? 0) / 100} required /></Field>
           {kind === 'debt_payment' && <Field label={`Otros cargos (${native})`}><Numeric name="fees" value={(original?.fees ?? 0) / 100} required /></Field>}
           <p className="form-tip wide">El importe total se calcula a partir del desglose.</p>
-        </> : <Field label={`Importe (${native})`}><Numeric key={kind === 'card_payment' && !original && suggestion ? native : kind} name="amount" min={0.01} value={original ? original.amount / 100 : planned && (kind !== 'card_payment' || !!rule || !crossCurrency) ? planned / 100 : undefined} required /></Field>}
-        {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric name="received" min={0.01} value={original?.received ? original.received / 100 : suggestion && kind === 'card_payment' ? suggestion / 100 : undefined} required /></Field>}
+        </> : <Field label={`Importe (${native})`}><Numeric key={kind} name="amount" min={0.01} required
+          {...(kind === 'card_payment' ? (crossCurrency ? debitInput : cardInput) : { value: original ? original.amount / 100 : planned && planned / 100 })} /></Field>}
+        {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric key={kind} name="received" min={0.01} required
+          {...(kind === 'card_payment' ? cardInput : { value: original?.received ? original.received / 100 : undefined })} /></Field>}
       </div>
       {batching && extraExpenses.map((expense, index) => <fieldset className="form-grid expense-row wide" key={expense.id}>
         <legend>Gasto {index + 2}</legend>

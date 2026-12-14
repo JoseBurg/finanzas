@@ -403,7 +403,9 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
 .wide, .form-actions { grid-column: 1 / -1; }
 .field { display: grid; gap: 5px; min-width: 0; }
 .field > label { font-size: 11px; font-weight: 800; }
+.field-detail { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
 .field-description { font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.field-action { min-height: 26px; padding: 2px 4px; }
 .field:has(> .movement-account-select) { align-self: start; }
 .check-row { display: flex; gap: 8px; align-items: center; font-size: 12px; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; margin-top: 4px; }

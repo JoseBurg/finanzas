@@ -56,15 +56,19 @@ export function Tabs<T extends string>({ value, values, set }: { value: T; value
   )}</div>
 }
 
-export function Field({ label, children, wide = false, description }: {
-  label: string; wide?: boolean; description?: string; children: ReactElement<{ id?: string; 'aria-describedby'?: string }>
+export function Field({ label, children, wide = false, description, descriptionAction }: {
+  label: string; wide?: boolean; description?: string; descriptionAction?: ReactNode
+  children: ReactElement<{ id?: string; 'aria-describedby'?: string }>
 }) {
   const id = useId()
   const descriptionId = `${id}-description`
   return <div className={`field ${wide ? 'wide' : ''}`}>
     <label htmlFor={id}>{label}</label>
     {cloneElement(children, description ? { id, 'aria-describedby': descriptionId } : { id })}
-    {description && <small id={descriptionId} className="field-description">{description}</small>}
+    {description && <div className="field-detail">
+      <small id={descriptionId} className="field-description">{description}</small>
+      {descriptionAction}
+    </div>}
   </div>
 }
 
@@ -72,10 +76,12 @@ export function Select({ children, ...props }: ComponentProps<'select'>) {
   return <select {...props}>{children}</select>
 }
 
-export function Numeric({ id, name, value, min = 0, max, step = '0.01', required = false, placeholder }: {
-  id?: string; name: string; value?: number; min?: number; max?: number; step?: string; required?: boolean; placeholder?: string;
+export function Numeric({ id, name, value, inputValue, onValueChange, min = 0, max, step = '0.01', required = false, placeholder }: {
+  id?: string; name: string; value?: number; inputValue?: string; onValueChange?: (value: string) => void
+  min?: number; max?: number; step?: string; required?: boolean; placeholder?: string
 }) {
-  return <input id={id} type="number" name={name} min={min} max={max} step={step} defaultValue={value} required={required} placeholder={placeholder} inputMode="decimal" />
+  return <input id={id} type="number" name={name} min={min} max={max} step={step} value={inputValue}
+    defaultValue={value} onChange={onValueChange && (event => onValueChange(event.target.value))} required={required} placeholder={placeholder} inputMode="decimal" />
 }
 
 export function DateInput({ id, min, name = 'date', value = today() }: { id?: string; min?: string; name?: string; value?: string }) {
