@@ -300,7 +300,9 @@ td small { display: block; margin-top: 2px; font-size: 9.5px; }
 .card-balances:has(.card-currency-balance + .card-currency-balance) .card-currency-balance,
 .card-history-summary .card-currency-balance { border: 1px solid var(--border); padding: 9px; border-radius: 9px; }
 .card-history-summary .card-balances { max-width: 600px; }
-.card-history-summary .card-dates { flex: initial; }
+.card-history-summary .card-meta { font-size: 12px; font-weight: 750; }
+.card-statement-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.card-statement-row .card-dates { flex: 0 1 auto; }
 .card-currency-label { font-size: 11px; font-weight: 850; }
 .card-statement { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; font-size: 11px; color: var(--muted); }
 .card-statement strong { font-size: 12px; font-weight: 850; overflow-wrap: anywhere; }

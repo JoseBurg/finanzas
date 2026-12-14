@@ -48,20 +48,27 @@ function CardDates({ card, now }: { card: Account; now: string }) {
   </div>
 }
 
-function CardBalances({ state, accounts, current, now }: { state: Finance; accounts: Account[]; current: Map<string, number>; now: string }) {
+function CardBalances({ state, accounts, current, now, showDates = false }: {
+  state: Finance; accounts: Account[]; current: Map<string, number>; now: string; showDates?: boolean
+}) {
   return <div className="card-balances">{accounts.map(account => {
     const { limit, used, available } = cardCredit(account, current.get(account.id) ?? 0)
     const percent = limit ? used / limit * 100 : 0
     const utilization = Math.round(percent)
     const tone = !limit ? '' : utilization <= 40 ? 'positive' : utilization <= 75 ? 'warning-ink' : 'negative'
+    const limitSummary = <div className="card-meta"><span>Límite {money(limit, account.currency, 2)}</span><span>{utilization}% utilizado</span></div>
     return <section key={account.id} className="card-currency-balance" aria-label={`Saldo ${account.currency}`}>
       {accounts.length > 1 && <strong className="card-currency-label">{account.currency}</strong>}
       <dl className="detail-grid"><div><dt>Balance utilizado</dt><dd>{money(used, account.currency, 2)}</dd></div><div><dt>Crédito disponible</dt><dd>{money(available, account.currency, 2)}</dd></div></dl>
+      {showDates && limitSummary}
       <div className="progress"><div style={{ width: `${Math.min(100, percent)}%` }} /></div>
-      <div className="card-statement" title="Saldo de cortes cerrados que queda después de los pagos registrados.">
-        Pendiente al corte: <strong className={tone}>{money(pendingAtCut(state, account, now), account.currency, 2)}</strong>
+      <div className="card-statement-row">
+        <div className="card-statement" title="Saldo de cortes cerrados que queda después de los pagos registrados.">
+          Pendiente al corte: <strong className={tone}>{money(pendingAtCut(state, account, now), account.currency, 2)}</strong>
+        </div>
+        {showDates && <CardDates card={account} now={now} />}
       </div>
-      <div className="card-meta"><span>Límite {money(limit, account.currency, 2)}</span><span>{utilization}% utilizado</span></div>
+      {!showDates && limitSummary}
     </section>
   })}</div>
 }
@@ -80,12 +87,10 @@ export function AccountHistory({ state, account, onView }: { state: Finance; acc
   const now = today()
   return <>
     <PageHeading title={account.name} subtitle={[account.institution.trim(), accounts.map(row => row.currency).join(' y ')].filter(Boolean).join(' · ')} actions={back} />
-    {account.kind === 'card' && <Panel title="Resumen de la tarjeta" className="card-history-summary" action={<CardDates card={account} now={now} />}>
-      <CardBalances state={state} accounts={accounts} current={balances(state, now)} now={now} />
+    {account.kind === 'card' && <Panel title="Resumen de la tarjeta" className="card-history-summary">
+      <CardBalances state={state} accounts={accounts} current={balances(state, now)} now={now} showDates />
     </Panel>}
-    <Panel title="Historial" className="account-history-panel" subtitle={account.kind === 'card'
-      ? 'Los cargos se muestran con signo negativo y los pagos con signo positivo.'
-      : 'Importes de entrada y salida en la moneda de esta cuenta.'}>
+    <Panel title="Historial" className="account-history-panel" subtitle={account.kind !== 'card' ? 'Importes de entrada y salida en la moneda de esta cuenta.' : undefined}>
       <div className="journal-filters">
         <input type="search" aria-label="Buscar por concepto" placeholder="Buscar por concepto" value={query} onChange={event => setQuery(event.target.value)} />
         {accounts.length > 1 && <Tabs value={currency} values={[[ 'all', 'Todas las monedas' ], ['DOP', 'DOP'], ['USD', 'USD']]} set={setCurrency} />}
