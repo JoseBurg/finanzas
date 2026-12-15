@@ -28,8 +28,8 @@ export function CategoryReports({ state, currency, months, month, setMonth, now 
     .map((row, index) => ({ ...row, color: palette[index % palette.length] }))
   expenses.push({ id: '', name: 'Sin categoría', kind: 'expense', active: true, color: 'var(--soft)' })
   return <>
-    <CategoryTrend state={state} currency={currency} months={months} now={now} expenses={expenses} />
     <ExpenseSummary state={state} currency={currency} month={month} setMonth={setMonth} now={now} expenses={expenses} />
+    <CategoryTrend state={state} currency={currency} months={months} now={now} expenses={expenses} />
   </>
 }
 
