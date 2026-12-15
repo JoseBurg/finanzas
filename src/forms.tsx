@@ -6,6 +6,7 @@ import { accountLabels, ids, movementLabels, pensionAssetType } from './model'
 import type { Account, AccountKind, AssetClass, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
 import { cardAccounts, cardCredit } from './cards'
 import { cardPaymentsThrough, pendingAtCut } from './schedule'
+import { supportsTransactionTax, transactionTaxAmount, transactionTaxCategory, validTransactionTaxRate } from './transaction-tax'
 import { removeRecord } from './records'
 import type { DeleteTarget } from './records'
 import { DateInput, Dialog, Field, Numeric, Select, Tabs } from './ui'
@@ -137,15 +138,23 @@ export function MovementPicker({ onChoose, onClose }: { onChoose: (kind: NewMove
   </Dialog>
 }
 
-export function MovementForm({ state, config, commit, onClose, onDelete }: { state: Finance; config: MoveConfig; commit: Commit; onClose: Close; onDelete: Delete }) {
+export function MovementForm({ state, config, taxDefault, commit, onClose, onDelete }: {
+  state: Finance; config: MoveConfig; taxDefault: number; commit: Commit; onClose: Close; onDelete: Delete
+}) {
   const item = config.item
   const original = config.existing ?? state.journal.find(m => m.id === item?.occurrence?.movement)
+  const originalTax = original && state.journal.find(row => row.transactionTax?.movement === original.id)
+  const [applyTax, setApplyTax] = useState(original ? Boolean(originalTax) : true)
+  const [taxRate, setTaxRate] = useState((originalTax?.transactionTax?.rate ?? taxDefault).toFixed(2))
+  const [manualTax, setManualTax] = useState(originalTax?.transactionTax?.manual ? decimalInput(originalTax.amount) : '')
   const rule = item?.rule
   const [kind, setKind] = useState<MovementKind>(original?.kind ?? config.kind ?? rule?.kind ?? 'expense')
   const [source, setSource] = useState(original?.from ?? rule?.from ?? config.from ?? '')
   const [destination, setDestination] = useState(original?.to ?? rule?.to ?? config.to ?? '')
   const [cardAmount, setCardAmount] = useState<string>()
   const [debitAmount, setDebitAmount] = useState<string>()
+  const [transferAmount, setTransferAmount] = useState<string>()
+  const [debtAmounts, setDebtAmounts] = useState<Partial<Record<'principal' | 'interest' | 'fees', string>>>({})
   const [draftCategories, setDraftCategories] = useState<Category[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string>()
   const [creatingCategory, setCreatingCategory] = useState(false)
@@ -185,6 +194,18 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
   }
   const suggestedInterest = kind === 'debt_payment' && to && planned
     ? Math.min(planned, Math.round(Math.max(0, -(balances(state, date).get(to.id) ?? 0)) * (to.apr ?? 0) / 1200)) : undefined
+  const paymentInput = crossCurrency ? debitInput : cardInput
+  const transferInput = { inputValue: transferAmount ?? decimalInput(original?.amount ?? planned), onValueChange: setTransferAmount }
+  const debtPrincipal = original?.principal ?? (planned && suggestedInterest !== undefined ? planned - suggestedInterest : 0)
+  const debtInterest = original?.interest ?? suggestedInterest ?? 0
+  const debtFees = original?.fees ?? 0
+  const principalInput = debtAmounts.principal ?? decimalInput(debtPrincipal)
+  const interestInput = debtAmounts.interest ?? decimalInput(debtInterest)
+  const feesInput = debtAmounts.fees ?? decimalInput(debtFees)
+  const taxEligible = supportsTransactionTax(kind)
+  const taxBase = kind === 'debt_payment' ? amount(principalInput) + amount(interestInput) + amount(feesInput)
+    : amount(kind === 'card_payment' ? paymentInput.inputValue : transferInput.inputValue)
+  const taxPreview = manualTax === '' ? transactionTaxAmount(taxBase, Number(taxRate)) : amount(manualTax)
   const [draftId] = useState(uid)
   const { error, setError, busy, save } = useSave(commit, onClose)
   function closeCategory() {
@@ -229,6 +250,27 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
     const invalid = validateMovement(withCategories, entry)
     if (invalid) return setError(invalid)
     const next = { ...withCategories, journal: replace(state.journal, entry, row => row.id === entry.id) }
+    if (taxEligible) {
+      next.journal = next.journal.filter(row => row.transactionTax?.movement !== entry.id)
+      if (applyTax) {
+        const rate = Number(taxRate)
+        const fee = manualTax === '' ? transactionTaxAmount(total, rate) : amount(manualTax)
+        if (!validTransactionTaxRate(rate) || !Number.isSafeInteger(fee) || fee < 0 || !Number.isSafeInteger(total + fee)) {
+          return setError('Revisa la tasa y el importe del impuesto.')
+        }
+        if (fee > 0) {
+          const category = next.categories.find(row => row.kind === 'expense' && row.id === originalTax?.category)
+            ?? next.categories.find(row => row.kind === 'expense' &&
+            row.name.trim().toLocaleLowerCase('es') === transactionTaxCategory.toLocaleLowerCase('es'))
+            ?? { id: uid(), name: transactionTaxCategory, kind: 'expense' as const, active: true }
+          if (!next.categories.includes(category)) next.categories = [...next.categories, category]
+          next.journal.push({
+            id: originalTax?.id ?? uid(), date, kind: 'expense', name: transactionTaxCategory, category: category.id,
+            from: entry.from, amount: fee, fx: entry.fx, transactionTax: { movement: entry.id, rate, manual: manualTax !== '' },
+          })
+        }
+      }
+    }
     const extras = canBatch ? extraExpenses : []
     for (const [index, expense] of extras.entries()) {
       const date = value(values, `date-${expense.id}`)
@@ -254,6 +296,7 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
     <form className="form-grid movement-form" data-kind={kind} onSubmit={submit}>
       {!rule && <Field label="Tipo de movimiento" wide><Select value={kind} disabled={!!original} onChange={e => {
         setKind(e.target.value as MovementKind); setSource(''); setDestination(''); setCardAmount(undefined); setDebitAmount(undefined)
+        setTransferAmount(undefined); setDebtAmounts({}); setManualTax('')
         setSelectedCategory(undefined); closeCategory(); setError('')
       }}>{entering.map(k => <option key={k} value={k}>{movementLabels[k]}</option>)}</Select></Field>}
       {kind !== 'income' && <Field label="Cuenta de origen" description={accountBalanceDescription(from, current)}><Select className="movement-account-select" required value={source} onChange={e => {
@@ -298,15 +341,31 @@ export function MovementForm({ state, config, commit, onClose, onDelete }: { sta
       <div className="form-grid movement-values wide">
         <Field label="Fecha"><input required type="date" value={date} min={earliest} max={item && monthEnd(item.month) < now ? monthEnd(item.month) : now} onChange={e => setDate(e.target.value)} /></Field>
         {groupedPayment(kind) ? <>
-          <Field label={`${kind === 'loan_receipt' ? 'Capital devuelto' : 'Abono a capital'} (${native})`}><Numeric name="principal" value={original ? (original.principal ?? 0) / 100 : planned && suggestedInterest !== undefined ? (planned - suggestedInterest) / 100 : 0} required /></Field>
-          <Field label={`Interés ${kind === 'loan_receipt' ? 'cobrado' : 'pagado'} (${native})`}><Numeric name="interest" value={original ? (original.interest ?? 0) / 100 : (kind === 'loan_receipt' ? planned ?? 0 : suggestedInterest ?? 0) / 100} required /></Field>
-          {kind === 'debt_payment' && <Field label={`Otros cargos (${native})`}><Numeric name="fees" value={(original?.fees ?? 0) / 100} required /></Field>}
+          <Field label={`${kind === 'loan_receipt' ? 'Capital devuelto' : 'Abono a capital'} (${native})`}><Numeric key={kind} name="principal" required
+            {...(kind === 'debt_payment' ? { inputValue: principalInput, onValueChange: v => setDebtAmounts(row => ({ ...row, principal: v })) } : { value: (original?.principal ?? 0) / 100 })} /></Field>
+          <Field label={`Interés ${kind === 'loan_receipt' ? 'cobrado' : 'pagado'} (${native})`}><Numeric key={kind} name="interest" required
+            {...(kind === 'debt_payment' ? { inputValue: interestInput, onValueChange: v => setDebtAmounts(row => ({ ...row, interest: v })) } : { value: (original ? original.interest ?? 0 : planned ?? 0) / 100 })} /></Field>
+          {kind === 'debt_payment' && <Field label={`Otros cargos (${native})`}><Numeric name="fees" inputValue={feesInput} onValueChange={v => setDebtAmounts(row => ({ ...row, fees: v }))} required /></Field>}
           <p className="form-tip wide">El importe total se calcula a partir del desglose.</p>
         </> : <Field label={`Importe (${native})`}><Numeric key={kind} name="amount" min={0.01} required
-          {...(kind === 'card_payment' ? (crossCurrency ? debitInput : cardInput) : { value: original ? original.amount / 100 : planned && planned / 100 })} /></Field>}
+          {...(kind === 'card_payment' ? paymentInput : kind === 'transfer' ? transferInput : { value: original ? original.amount / 100 : planned && planned / 100 })} /></Field>}
         {crossCurrency && <Field label={`Importe recibido (${to.currency})`}><Numeric key={kind} name="received" min={0.01} required
           {...(kind === 'card_payment' ? cardInput : { value: original?.received ? original.received / 100 : undefined })} /></Field>}
       </div>
+      {taxEligible && <div className="transaction-tax wide">
+        <label className="check-row"><input type="checkbox" checked={applyTax} onChange={event => setApplyTax(event.target.checked)} />Agregar impuesto a transacciones</label>
+        {applyTax && <>
+          <div className="form-grid">
+            <Field label="Tasa del impuesto (%)"><Numeric name="tax-rate" inputValue={taxRate} onValueChange={setTaxRate} max={100} required /></Field>
+            <Field label={`Impuesto (${native})`} description="Déjalo vacío para calcularlo con la tasa."><Numeric name="tax-override" inputValue={manualTax} onValueChange={setManualTax}
+              placeholder={decimalInput(taxPreview)} /></Field>
+          </div>
+          <div className="transaction-tax-total" aria-live="polite">
+            <span>Impuesto <strong>{money(taxPreview, native, 2)}</strong></span>
+            <span>Total a debitar <strong>{money(taxBase + taxPreview, native, 2)}</strong></span>
+          </div>
+        </>}
+      </div>}
       {batching && extraExpenses.map((expense, index) => <fieldset className="form-grid expense-row wide" key={expense.id}>
         <legend>Gasto {index + 2}</legend>
         <Field label="Concepto (opcional)"><input name={`name-${expense.id}`} maxLength={100} placeholder="Ej. Combustible" /></Field>
@@ -765,18 +824,23 @@ export function MovementDetail({ state, movement, onClose, onEdit, onDelete }: {
   const to = accountFor(state, movement.to)
   const native = (movement.kind === 'loan_receipt' ? to : from ?? to)?.currency ?? 'DOP'
   const category = state.categories.find(c => c.id === movement.category)
+  const tax = state.journal.find(row => row.transactionTax?.movement === movement.id)
+  const taxParent = movement.transactionTax && state.journal.find(row => row.id === movement.transactionTax?.movement)
   return <Dialog title={movement.name} onClose={onClose}><div className="movement-detail">
     <p>{movementLabels[movement.kind]} · {movement.date}</p><strong>{money(movement.amount, native, 2)}</strong>
     <dl className="detail-grid">{from && <div><dt>Origen</dt><dd>{from.name}</dd></div>}{to && <div><dt>Destino</dt><dd>{to.name}</dd></div>}
       {category && <div><dt>Categoría</dt><dd>{category.name}</dd></div>}
       {movement.received && to && <div><dt>Importe recibido</dt><dd>{money(movement.received, to.currency, 2)}</dd></div>}
+      {tax && <><div><dt>Impuesto registrado</dt><dd>{money(tax.amount, native, 2)}</dd></div>
+        <div><dt>Total debitado</dt><dd>{money(movement.amount + tax.amount, native, 2)}</dd></div></>}
+      {taxParent && <div><dt>Movimiento vinculado</dt><dd>{taxParent.name}</dd></div>}
       {groupedPayment(movement.kind) && <><div><dt>Capital</dt><dd>{money(movement.principal ?? 0, native, 2)}</dd></div><div><dt>Interés</dt><dd>{money(movement.interest ?? 0, native, 2)}</dd></div>
         {movement.kind === 'debt_payment' && <div><dt>Otros cargos</dt><dd>{money(movement.fees ?? 0, native, 2)}</dd></div>}</>}
     </dl>
     {movement.fx && (from?.currency === 'USD' || to?.currency === 'USD') && <p className="form-tip"><ArrowRightLeft size={14} /> Tasa registrada {numberText(movement.fx, 6)} RD$ por US$ 1</p>}
     <div className="form-actions movement-actions">
       {movement.kind !== 'opening' && <button type="button" className="button danger delete-action" onClick={() => onDelete({ type: 'movement', movement })}><Trash2 size={15} />Eliminar</button>}
-      <button type="button" className="button secondary" onClick={onEdit}><Edit3 size={15} />{movement.kind === 'opening' ? 'Editar saldo inicial' : 'Editar movimiento'}</button>
+      <button type="button" className="button secondary" onClick={onEdit}><Edit3 size={15} />{movement.kind === 'opening' ? 'Editar saldo inicial' : taxParent ? 'Editar movimiento vinculado' : 'Editar movimiento'}</button>
     </div>
   </div></Dialog>
 }

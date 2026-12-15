@@ -76,12 +76,13 @@ export function Select({ children, ...props }: ComponentProps<'select'>) {
   return <select {...props}>{children}</select>
 }
 
-export function Numeric({ id, name, value, inputValue, onValueChange, min = 0, max, step = '0.01', required = false, placeholder }: {
+export function Numeric({ id, name, value, inputValue, onValueChange, min = 0, max, step = '0.01', required = false, placeholder, 'aria-describedby': description }: {
   id?: string; name: string; value?: number; inputValue?: string; onValueChange?: (value: string) => void
-  min?: number; max?: number; step?: string; required?: boolean; placeholder?: string
+  min?: number; max?: number; step?: string; required?: boolean; placeholder?: string; 'aria-describedby'?: string
 }) {
   return <input id={id} type="number" name={name} min={min} max={max} step={step} value={inputValue}
-    defaultValue={value} onChange={onValueChange && (event => onValueChange(event.target.value))} required={required} placeholder={placeholder} inputMode="decimal" />
+    defaultValue={value} onChange={onValueChange && (event => onValueChange(event.target.value))}
+    required={required} placeholder={placeholder} aria-describedby={description} inputMode="decimal" />
 }
 
 export function DateInput({ id, min, name = 'date', value = today() }: { id?: string; min?: string; name?: string; value?: string }) {

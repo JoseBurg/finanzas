@@ -5,6 +5,7 @@ import { addMonths, balances, budgetRows, dailyYield, debtTotals, expensesByCate
 import { removeRecord } from '../src/records.ts'
 import { parsePensionStatements, pensionStatement } from '../src/pension-statements.ts'
 import { emptyFinance, ids } from '../src/model.ts'
+import { defaultTransactionTaxRate, transactionTaxAmount } from '../src/transaction-tax.ts'
 import type { Finance, Movement } from '../src/model.ts'
 
 const date = '2026-06-09'
@@ -53,6 +54,26 @@ test('las cuotas y cobros separan el capital de los intereses y cargos', () => {
   assert.equal(balances(state, date).get('loan'), 12000)
   assert.equal(debtTotals(state, state.accounts[3], date).outstanding, 110000)
   assert.equal(budgetRows(state, '2026-06', 'DOP').find(c => c.id === ids.loanPayment)?.actual, 11600)
+})
+
+test('el impuesto vinculado se registra una vez y se elimina junto con la transferencia o su destino', () => {
+  const state = createState()
+  const amount = 1000000
+  const tax = transactionTaxAmount(amount, defaultTransactionTaxRate)
+  assert.equal(tax, 2000)
+  assert.equal(transactionTaxAmount(250, defaultTransactionTaxRate), 1)
+  state.categories.push({ id: 'tax', name: 'Impuesto a transacciones', kind: 'expense', active: true })
+  apply(state, { kind: 'transfer', from: 'bank', to: 'yield', amount })
+  const transfer = state.journal.at(-1)!
+  apply(state, { kind: 'expense', from: 'bank', amount: tax, category: 'tax', transactionTax: { movement: transfer.id, rate: defaultTransactionTaxRate } })
+  assert.equal(balances(state, date).get('bank'), 300000 - amount - tax)
+  assert.equal(balances(state, date).get('yield'), amount)
+  assert.equal(results(state, '2026-06-01', date, 'DOP').expense, tax)
+  for (const target of [{ type: 'movement', movement: transfer }, { type: 'account', account: state.accounts[2] }] as const) {
+    const { next } = removeRecord(state, target)
+    assert.equal(balances(next, date).get('bank'), 300000)
+    assert.equal(results(next, '2026-06-01', date, 'DOP').expense, 0)
+  }
 })
 
 test('el informe por categoría conserva la tasa histórica de cada movimiento', () => {

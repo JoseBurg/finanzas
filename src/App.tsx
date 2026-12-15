@@ -17,8 +17,9 @@ import { isCash, monthOf, numberText, rateFor, today } from './finance'
 import type { Account, AccountKind, Category, Currency, Finance, Movement, Occurrence, Rule } from './model'
 import { emptyFinance, movementLabels, pensionAssetType } from './model'
 import type { DeleteTarget } from './records'
+import { defaultTransactionTaxRate, validTransactionTaxRate } from './transaction-tax'
 import { loadCloud, loadDemo, saveCloud, saveDemo, supabase } from './persistence'
-import { Add, Dialog, Field, MovementList, PageHeading, Panel, PeriodPicker, Select, Tabs } from './ui'
+import { Add, Dialog, Field, MovementList, Numeric, PageHeading, Panel, PeriodPicker, Select, Tabs } from './ui'
 import pulsoIcon from './assets/pulso-icon-128.png'
 
 const sections = [
@@ -136,6 +137,10 @@ export function App() {
   const [month, setMonth] = useState(() => monthOf(today()))
   const [currency, setCurrency] = useState<Currency>(() => localStorage.getItem('pulso-currency') === 'USD' ? 'USD' : 'DOP')
   const [dark, setDark] = useState(() => localStorage.getItem('pulso-theme') === 'dark')
+  const [taxDefault, setTaxDefault] = useState(() => {
+    const saved = Number(localStorage.getItem('pulso-transaction-tax') ?? defaultTransactionTaxRate)
+    return validTransactionTaxRate(saved) ? saved : defaultTransactionTaxRate
+  })
   const [mobile, setMobile] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('pulso-sidebar-collapsed') === 'true')
   const [modal, setModal] = useState<Modal>()
@@ -171,6 +176,10 @@ export function App() {
     addMovement: (kind?: Movement['kind'], from?: string, to?: string) => setModal({ type: 'move', config: { kind, from, to } }),
   }
   const editMovement = (movement: Movement) => {
+    if (movement.transactionTax) {
+      const parent = state.journal.find(row => row.id === movement.transactionTax?.movement)
+      if (parent) movement = parent
+    }
     if (movement.kind === 'opening') {
       const account = state.accounts.find(row => row.id === movement.to)
       if (account) accountActions.editAccount(account)
@@ -266,7 +275,12 @@ export function App() {
             openSavings={() => go('cuentas')} adjustPension={(account, mode, selected = month) => setModal({ type: 'pension-adjustment', account, mode, month: selected })}
             price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
           {section === 'configuracion' && <Preferences state={state} openRate={() => setModal({ type: 'price' })}
-            openCategory={existing => setModal({ type: 'category', existing })} rate={currentRate}
+            openCategory={existing => setModal({ type: 'category', existing })} rate={currentRate} taxDefault={taxDefault}
+            onTaxDefault={value => {
+              localStorage.setItem('pulso-transaction-tax', String(value))
+              setTaxDefault(value)
+              setToast('Tasa de impuesto guardada.')
+            }}
             accountAction={supabase ? <button type="button" className="button secondary" onClick={openProfile}>{session ? <CircleUserRound size={17} /> : <LogIn size={16} />}{session ? 'Mi cuenta' : 'Iniciar sesión'}</button> : undefined} />}
         </>}
       </main>
@@ -275,7 +289,7 @@ export function App() {
       disabled={loading || Boolean(cloudError)} onClick={() => setModal({ type: 'move-picker' })}><Plus size={30} strokeWidth={2.4} aria-hidden="true" /></button>
     {modal?.type === 'move-picker' && <MovementPicker onClose={close} onChoose={accountActions.addMovement} />}
     {modal?.type === 'position-import' && <PositionImport state={state} commit={commit} onClose={close} />}
-    {modal?.type === 'move' && <MovementForm state={state} config={modal.config} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'move' && <MovementForm state={state} config={modal.config} taxDefault={taxDefault} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'show' && <MovementDetail state={state} movement={modal.movement} onClose={close} onEdit={() => editMovement(modal.movement)} onDelete={deleteRecord} />}
     {modal?.type === 'account' && (modal.kind === 'card'
       ? <CreditCardForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />
@@ -331,8 +345,9 @@ function Journal({ state, month, setMonth, view }: { state: Finance; month: stri
   </>
 }
 
-function Preferences({ state, openRate, openCategory, accountAction, rate }: {
-  state: Finance; openRate: () => void; openCategory: (c?: Category) => void; accountAction?: ReactNode; rate?: number;
+function Preferences({ state, openRate, openCategory, accountAction, rate, taxDefault, onTaxDefault }: {
+  state: Finance; openRate: () => void; openCategory: (c?: Category) => void; accountAction?: ReactNode; rate?: number
+  taxDefault: number; onTaxDefault: (value: number) => void
 }) {
   const [tab, setTab] = useState<'expense' | 'income'>('expense')
   return <>
@@ -340,6 +355,16 @@ function Preferences({ state, openRate, openCategory, accountAction, rate }: {
     <Panel title="Tipo de cambio" subtitle="Conversión entre pesos dominicanos y dólares." className="settings-panel"
       action={<button className="button secondary" type="button" onClick={openRate}>Gestionar tasas</button>}>
       <strong>{rate ? `RD$\u00a0${numberText(rate, 4)} / US$\u00a01` : 'Sin tasa registrada'}</strong>
+    </Panel>
+    <Panel title="Impuesto a transacciones" subtitle="Tasa predeterminada en este dispositivo para pagos de tarjeta, cuotas de préstamo y transferencias.">
+      <form className="tax-preference" onSubmit={event => {
+        event.preventDefault()
+        const rate = Number(new FormData(event.currentTarget).get('tax-rate'))
+        if (validTransactionTaxRate(rate)) onTaxDefault(rate)
+      }}>
+        <Field label="Tasa predeterminada (%)"><Numeric name="tax-rate" value={taxDefault} max={100} required /></Field>
+        <button type="submit" className="button primary">Guardar tasa</button>
+      </form>
     </Panel>
     <Panel title="Categorías" subtitle="Las categorías inactivas conservan su historial." action={<Add secondary onClick={() => openCategory()}>Nueva categoría</Add>}>
       <div className="category-toolbar"><Tabs value={tab} values={[[ 'expense', 'Gastos'], ['income', 'Ingresos']]} set={setTab} /></div>

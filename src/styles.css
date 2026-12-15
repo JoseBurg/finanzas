@@ -395,6 +395,11 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
 .inline-category { display: grid; gap: 7px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
 .inline-category-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .movement-values { column-gap: 20px; row-gap: 14px; margin-top: 3px; }
+.transaction-tax { display: grid; gap: 8px; padding: 9px; border: 1px solid var(--border); border-radius: 9px; }
+.transaction-tax-total, .tax-preference { display: flex; align-items: end; flex-wrap: wrap; gap: 6px 12px; }
+.transaction-tax-total { justify-content: space-between; color: var(--muted); font-size: 11px; }
+.transaction-tax-total strong { color: var(--ink); }
+.tax-preference .field { width: min(100%, 180px); }
 .expense-row { padding: 9px 10px 10px; border: 1px solid var(--border); border-radius: 9px; min-inline-size: 0; }
 .expense-row legend { padding-inline: 4px; font-size: 11px; font-weight: 850; }
 .expense-row .icon-button { justify-self: end; }

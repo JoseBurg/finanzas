@@ -10,6 +10,13 @@ export type DeleteTarget =
   | { type: 'quote'; quote: Quote }
   | { type: 'rate'; rate: Rate }
 
+function includeTransactionTaxes(journal: Movement[], movementIds: Set<string>) {
+  for (const movement of journal) {
+    if (movement.transactionTax && movementIds.has(movement.transactionTax.movement)) movementIds.add(movement.id)
+  }
+  return movementIds
+}
+
 function removeLinks(state: Finance, movementIds: Set<string>, ruleIds = new Set<string>()) {
   return {
     journal: state.journal.filter(movement => !movementIds.has(movement.id)),
@@ -26,7 +33,7 @@ export function removeRecord(state: Finance, target: DeleteTarget): { next: Fina
       const accounts = cardAccounts(state.accounts, account)
       const ids = new Set(accounts.map(row => row.id))
       const usesAccount = (item: { from?: string; to?: string }) => ids.has(item.from ?? '') || ids.has(item.to ?? '')
-      const movementIds = new Set(state.journal.filter(usesAccount).map(item => item.id))
+      const movementIds = includeTransactionTaxes(state.journal, new Set(state.journal.filter(usesAccount).map(item => item.id)))
       const ruleIds = new Set(state.rules.filter(usesAccount).map(item => item.id))
       const prices = state.quotes.filter(quote => quote.account === account.id).length
       const parts = [
@@ -48,10 +55,14 @@ export function removeRecord(state: Finance, target: DeleteTarget): { next: Fina
     case 'movement': {
       const { movement } = target
       const paired = state.occurrences.some(item => item.movement === movement.id)
+      const movementIds = includeTransactionTaxes(state.journal, new Set([movement.id]))
       return {
         name: movement.name,
-        impact: paired ? 'Se recalcularán los saldos y la partida fija volverá a estar pendiente.' : 'Se recalcularán los saldos y los resultados del período.',
-        next: { ...state, ...removeLinks(state, new Set([movement.id])) },
+        impact: [
+          paired ? 'Se recalcularán los saldos y la partida fija volverá a estar pendiente.' : 'Se recalcularán los saldos y los resultados del período.',
+          movementIds.size > 1 ? 'También se eliminará el impuesto vinculado.' : '',
+        ].filter(Boolean).join(' '),
+        next: { ...state, ...removeLinks(state, movementIds) },
       }
     }
     case 'rule':

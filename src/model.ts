@@ -71,6 +71,7 @@ export interface Movement {
   interest?: number
   fees?: number
   fx?: number
+  transactionTax?: { movement: string; rate: number; manual?: boolean }
 }
 
 export interface Rule {
