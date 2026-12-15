@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { expensesByCategory, money, monthEnd, monthLabel, monthStart, numberText, resultEffect, results } from './finance'
 import type { ExpenseSource } from './finance'
@@ -7,6 +8,7 @@ import type { Category, CategoryKind, Currency, Finance } from './model'
 import { compactMoney, Empty, Field, Panel, PeriodPicker, Select, Tabs, tooltipStyle } from './ui'
 
 const palette = ['#416dc1', '#468a80', '#b77552', '#8b6cb1', '#548bb6', '#be6982', '#a38337', '#607396', '#3e9c9e', '#ae5e58', '#7467ca', '#758146']
+const expensePreviewCount = 6
 
 type ExpenseCategory = Category & { color: string }
 type TrendPoint = { month: string; amount: number; missingRate: boolean; amounts?: ReturnType<typeof expensesByCategory> }
@@ -127,10 +129,13 @@ function ExpenseSummary({ state, currency, month, setMonth, now, expenses }: Rep
   month: string; setMonth: (month: string) => void; expenses: ExpenseCategory[];
 }) {
   const [source, setSource] = useState<ExpenseSource>('all')
+  const [expanded, setExpanded] = useState(false)
+  const listId = useId()
   const totals = expensesByCategory(state, monthStart(month), monthCutoff(month, now), currency, source)
   const breakdown = expenses.map(row => ({ ...row, amount: totals.get(row.id)?.amount ?? 0 }))
     .filter(row => row.amount > 0).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'es'))
   const total = breakdown.reduce((sum, row) => sum + row.amount, 0)
+  const visibleCategories = expanded ? breakdown : breakdown.slice(0, expensePreviewCount)
   return <Panel title="Resumen de gastos" subtitle={monthLabel(month)} className="expense-summary"
     action={<PeriodPicker value={month} onChange={setMonth} />}>
     <Tabs value={source} values={[[ 'all', 'Todos'], ['credit', 'Crédito'], ['accounts', 'Desde cuentas']]} set={setSource} />
@@ -149,15 +154,21 @@ function ExpenseSummary({ state, currency, month, setMonth, now, expenses }: Rep
           </ResponsiveContainer>
           <div className="donut-label"><span>Total gastado</span><strong>{money(total, currency, 2)}</strong></div>
         </div>
-        <ul className="expense-summary-list" aria-label="Gastos por categoría">
-          {breakdown.map(row => {
-            const percent = row.amount / total * 100
-            return <li key={row.id}>
-              <div className="expense-row-heading"><i style={{ background: row.color }} aria-hidden="true" /><span>{row.name}</span><strong>{money(row.amount, currency, 2)}</strong></div>
-              <div className="expense-share"><span className="expense-share-track" aria-hidden="true"><i style={{ width: `${percent}%`, background: row.color }} /></span><small>{numberText(percent, 1)}%</small></div>
-            </li>
-          })}
-        </ul>
+        <div className="expense-breakdown">
+          <ul id={listId} className="expense-summary-list" aria-label="Gastos por categoría">
+            {visibleCategories.map(row => {
+              const percent = row.amount / total * 100
+              return <li key={row.id}>
+                <div className="expense-row-heading"><i style={{ background: row.color }} aria-hidden="true" /><span>{row.name}</span><strong>{money(row.amount, currency, 2)}</strong></div>
+                <div className="expense-share"><span className="expense-share-track" aria-hidden="true"><i style={{ width: `${percent}%`, background: row.color }} /></span><small>{numberText(percent, 1)}%</small></div>
+              </li>
+            })}
+          </ul>
+          {breakdown.length > expensePreviewCount && <button type="button" className="button secondary expense-expand"
+            aria-controls={listId} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+            {expanded ? 'Mostrar las 6 principales' : `Ver todas las categorías (${breakdown.length})`}<ChevronDown size={16} aria-hidden="true" />
+          </button>}
+        </div>
       </div>}
   </Panel>
 }

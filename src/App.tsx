@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Settings, Sun, X } from 'lucide-react'
+import { Activity, ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Settings, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -7,6 +7,7 @@ import { Budget } from './Budget'
 import { Calendar } from './Calendar'
 import type { CalendarItem } from './schedule'
 import { Dashboard } from './Dashboard'
+import { FinancialHealth } from './FinancialHealth'
 import { PositionImport } from './PositionImport'
 import { applyMarketPrices } from './market'
 import { useMarketPrices } from './use-market-prices'
@@ -22,14 +23,20 @@ import { loadCloud, loadDemo, saveCloud, saveDemo, supabase } from './persistenc
 import { Add, Dialog, Field, MovementList, Numeric, PageHeading, Panel, PeriodPicker, Select, Tabs } from './ui'
 import pulsoIcon from './assets/pulso-icon-128.png'
 
-const sections = [
+const generalSections = [
   { id: 'resumen', name: 'Resumen', icon: LayoutDashboard },
+  { id: 'salud-financiera', name: 'Salud financiera', icon: Activity },
   { id: 'movimientos', name: 'Movimientos', icon: ArrowLeftRight },
   { id: 'cuentas', name: 'Cuentas y tarjetas', icon: CreditCard },
   { id: 'presupuesto', name: 'Presupuesto', icon: ListChecks },
   { id: 'calendario', name: 'Calendario', icon: CalendarDays },
+] as const
+const assetSections = [
   { id: 'deudas', name: 'Deudas', icon: Landmark },
   { id: 'inversiones', name: 'Inversiones', icon: ChartNoAxesCombined },
+] as const
+const sections = [
+  ...generalSections, ...assetSections,
   { id: 'configuracion', name: 'Configuración', icon: Settings },
 ] as const
 type Section = (typeof sections)[number]['id']
@@ -221,9 +228,9 @@ export function App() {
       </a>
       <nav className="navigation" aria-label="Navegación principal">
         <span className="nav-caption">GENERAL</span>
-        {sections.slice(0, 5).map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
+        {generalSections.map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
         <span className="nav-caption section-caption">PATRIMONIO</span>
-        {sections.slice(5, 7).map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
+        {assetSections.map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
       </nav>
       <div className="sidebar-bottom">
         <nav className="navigation" aria-label="Preferencias">
@@ -260,6 +267,7 @@ export function App() {
           <p className="muted">{cloudError}</p><button className="button secondary" type="button" onClick={refresh}><RefreshCw size={16} />Actualizar datos</button>
         </Panel> : <>
           {section === 'resumen' && <Dashboard state={valued} currency={currency} month={month} setMonth={setMonth} openMovements={() => go('movimientos')} openCalendar={() => go('calendario')} viewMovement={viewMovement} />}
+          {section === 'salud-financiera' && <FinancialHealth state={valued} currency={currency} month={month} setMonth={setMonth} />}
           {section === 'movimientos' && <Journal state={state} month={month} setMonth={setMonth} view={viewMovement} />}
           {section === 'cuentas' && (accountId ? <AccountHistory key={accountId} state={state} account={activeAccount} onView={viewMovement} />
             : <Accounts state={state} currency={currency} {...accountActions} />)}

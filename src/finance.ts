@@ -271,10 +271,13 @@ export function worth(s: Finance, currency: Currency, cutoff = today()) {
 
 export function monthlyAverage(s: Finance, date: string, currency: Currency) {
   const first = s.journal.filter(m => (resultEffect(m)?.amount ?? 0) > 0).map(m => monthOf(m.date)).sort()[0]
-  if (!first) return 0
-  const months = Array.from({ length: 3 }, (_, i) => addMonths(monthOf(date), -3 + i)).filter(m => m >= first)
-  if (!months.length) return 0
-  return months.reduce((sum, m) => sum + results(s, monthStart(m), monthEnd(m), currency).expense, 0) / months.length
+  const months = first ? Array.from({ length: 3 }, (_, i) => addMonths(monthOf(date), -3 + i)).filter(m => m >= first) : []
+  if (!months.length) return { expense: 0, missingRate: false }
+  const totals = [...expensesByCategory(s, monthStart(months[0]), monthEnd(months[months.length - 1]), currency).values()]
+  return {
+    expense: totals.reduce((sum, row) => sum + row.amount, 0) / months.length,
+    missingRate: totals.some(row => row.missingRate),
+  }
 }
 
 export function dailyYield(s: Finance, account: Account, month: string, now = today()) {

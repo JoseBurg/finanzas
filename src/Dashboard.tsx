@@ -1,7 +1,7 @@
-import { Activity, ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, CircleDollarSign, Scale, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { addMonths, money, monthEnd, monthLabel, monthStart, monthlyAverage, numberText, results, today, worth } from './finance'
+import { addMonths, money, monthEnd, monthLabel, monthStart, numberText, results, today, worth } from './finance'
 import { CategoryReports } from './CategoryReports'
 import type { Currency, Finance, Movement } from './model'
 import { compactMoney, Empty, FlowIcon, Metric, MovementList, PageHeading, Panel, PeriodPicker, Tabs, tooltipStyle } from './ui'
@@ -29,7 +29,6 @@ export function Dashboard({ state, currency, month, setMonth, openMovements, ope
   const prior = period === 'month' ? addMonths(month, -1) : addMonths(month, -12)
   const previous = results(state, period === 'month' ? monthStart(prior) : `${prior.slice(0, 4)}-01-01`,
     period === 'month' ? monthEnd(prior) : `${prior.slice(0, 4)}-12-31`, currency)
-  const avg = monthlyAverage(state, cutoff, currency)
   const labels = ['Cuentas de ahorro', 'Acciones y cripto', 'Ahorro de alto rendimiento', 'Préstamos a terceros', 'Otras inversiones', 'Bienes patrimoniales']
   const distribution = Object.values(snapshot.groups).map((value, i) => ({ name: labels[i], value, color: groupColors[i] })).filter(row => row.value > 0)
   const months = Array.from({ length: period === 'month' ? 6 : 12 }, (_, i) =>
@@ -45,12 +44,6 @@ export function Dashboard({ state, currency, month, setMonth, openMovements, ope
     const change = (value - before) / before * 100
     return <><span className={`trend ${change >= 0 ? 'positive' : 'muted'}`}><FlowIcon positive={change >= 0} />{numberText(Math.abs(change))}%</span><span>{period === 'month' ? 'vs. mes previo' : 'vs. año previo'}</span></>
   }
-  const health = [
-    { label: 'Cobertura de gastos', value: avg ? `${numberText(snapshot.cash / avg)} meses` : '—', icon: <ShieldCheck size={18} />, detail: 'Efectivo ÷ gasto medio de hasta 3 meses cerrados' },
-    { label: 'Liquidez corriente', value: snapshot.shortTerm ? `${numberText(snapshot.cash / snapshot.shortTerm, 2)}×` : '—', icon: <Wallet size={18} />, detail: 'Efectivo ÷ pasivos a 12 meses' },
-    { label: 'Solvencia', value: snapshot.liabilities ? `${numberText(snapshot.assets / snapshot.liabilities, 2)}×` : '—', icon: <Scale size={18} />, detail: 'Activos ÷ pasivos totales' },
-    { label: 'Endeudamiento', value: snapshot.assets ? `${numberText(snapshot.liabilities / snapshot.assets * 100)}%` : '—', icon: <Activity size={18} />, detail: 'Pasivos ÷ activos totales' },
-  ]
 
   return <>
     <PageHeading title="Resumen financiero" subtitle="Una vista clara de tu dinero y de cómo se mueve." actions={<><button className="button secondary" type="button" onClick={openCalendar}><CalendarDays size={16} />Calendario</button><PeriodPicker value={month} onChange={setMonth} /></>} />
@@ -95,16 +88,9 @@ export function Dashboard({ state, currency, month, setMonth, openMovements, ope
       </Panel>
     </div>
     <CategoryReports state={state} currency={currency} months={months} month={month} setMonth={setMonth} now={now} />
-    <div className="dashboard-bottom">
-      <Panel title="Movimientos recientes" subtitle="Últimas operaciones del período" className="recent-panel"
-        action={<button type="button" className="text-button" onClick={openMovements}>Ver todos <ArrowRight size={15} /></button>}>
-        <MovementList movements={transactionRows} state={state} onView={viewMovement} />
-      </Panel>
-      <Panel title="Salud financiera" subtitle="Liquidez y solvencia" className="health-panel" action={<CircleDollarSign size={19} />}>
-        <div className="health-grid">{health.map(item => <div className="health-row" key={item.label}>
-          <span className="metric-icon green">{item.icon}</span><div><strong>{item.label}</strong><small>{item.detail}</small></div><b>{item.value}</b>
-        </div>)}</div>
-      </Panel>
-    </div>
+    <Panel title="Movimientos recientes" subtitle="Últimas operaciones del período" className="recent-panel"
+      action={<button type="button" className="text-button" onClick={openMovements}>Ver todos <ArrowRight size={15} /></button>}>
+      <MovementList movements={transactionRows} state={state} onView={viewMovement} />
+    </Panel>
   </>
 }

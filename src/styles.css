@@ -197,7 +197,7 @@ small, .muted { color: var(--muted); }
 .worth-orbit { width: 270px; height: 170px; position: absolute; right: -146px; top: -70px; border: 1px solid #a8c7fa47; border-radius: 44% 53% 39% 49%; transform: rotate(-29deg); pointer-events: none; }
 .orbit-b { right: -142px; top: -55px; width: 280px; }
 .orbit-c { right: -139px; top: -42px; width: 289px; }
-.dashboard-charts, .dashboard-bottom { display: grid; grid-template-columns: minmax(0, 1.78fr) minmax(0, 1fr); gap: 15px; }
+.dashboard-charts { display: grid; grid-template-columns: minmax(0, 1.78fr) minmax(0, 1fr); gap: 15px; }
 .tabs { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; border-radius: 8px; background: var(--hover); padding: 3px; align-self: flex-start; }
 .tabs button { border: 0; font-size: 11px; background: transparent; color: var(--muted); padding: 5px 9px; border-radius: 6px; font-weight: 800; min-height: 26px; white-space: nowrap; }
 .tabs button.active { color: var(--ink); background: var(--panel); box-shadow: 0 1px 3px #18345c20; }
@@ -228,6 +228,9 @@ small, .muted { color: var(--muted); }
 .expense-summary-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .expense-summary-list li { border-bottom: 1px solid var(--border); padding: 9px 0; }
 .expense-summary-list li:last-child { border-bottom: 0; }
+.expense-breakdown { min-width: 0; }
+.expense-expand { margin-top: 8px; }
+.expense-expand[aria-expanded="true"] svg { transform: rotate(180deg); }
 .expense-row-heading { display: flex; align-items: baseline; gap: 7px; font-size: 12px; overflow-wrap: anywhere; }
 .expense-row-heading > span { flex: 1; }
 .expense-row-heading strong { text-align: right; font-weight: 850; }
@@ -258,15 +261,11 @@ td small { display: block; margin-top: 2px; font-size: 9.5px; }
 .movement-name { display: flex; align-items: center; gap: 8px; min-width: 156px; }
 .movement-icon { width: 31px; height: 31px; border-radius: 9px; }
 .recent-panel th, .recent-panel td { font-size: 10.5px; padding: 8px 6px; }
-.health-grid { display: grid; }
-.health-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--border); }
-.health-row:first-child { border: 0; padding-top: 0; }
-.health-row .metric-icon { width: 29px; height: 29px; border-radius: 8px; }
-.health-row > div { flex: 1 1 auto; }
-.health-row strong, .health-row small { display: block; }
-.health-row strong { font-size: 11px; font-weight: 850; }
-.health-row small { font-size: 9px; margin-top: 2px; }
-.health-row b { white-space: nowrap; font-size: 12px; font-weight: 900; }
+.financial-health-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.financial-health-card .panel-heading { flex-wrap: nowrap; }
+.financial-health-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; margin-bottom: 12px; }
+.financial-health-value strong { font-size: clamp(24px, 2.7vw, 36px); line-height: 1.1; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.financial-health-card .detail-grid { border-top: 1px solid var(--border); padding-top: 10px; }
 .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; min-height: 23px; padding: 3px 8px; white-space: nowrap; font-size: 10px; font-weight: 830; background: var(--hover); color: var(--muted); }
 .badge.green { background: var(--active); color: var(--accent); }
 .badge.warning, .demo-badge { background: #f7f0df; color: #765a2a; }
@@ -462,9 +461,6 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
 }
 @media (max-width: 1020px) {
   .dashboard-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dashboard-bottom { grid-template-columns: minmax(0, 1fr); }
-  .health-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 17px; }
-  .health-row:nth-child(2) { border: 0; padding-top: 0; }
 }
 @media (max-width: 850px) {
   .sidebar { position: fixed; left: 0; top: 0; width: 225px; visibility: hidden; transform: translateX(-100%); transition: transform .2s; }
@@ -489,14 +485,12 @@ input:not([type="checkbox"]), select { min-height: 35px; width: 100%; min-width:
   .metric > strong { font-size: 21px; }
   .pension-metrics .metric > strong { font-size: clamp(15px, 4.7vw, 21px); letter-spacing: -.045em; }
   .metric-icon { width: 30px; height: 30px; }
-  .dashboard-charts, .dashboard-bottom { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .dashboard-charts, .financial-health-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .expense-summary-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .expense-trend-chart { height: 205px; }
   .portfolio-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .portfolio-metrics > .worth-card { grid-column: 1 / -1; }
   .three-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .health-grid { grid-template-columns: minmax(0, 1fr); }
-  .health-row:nth-child(2) { border-top: 1px solid var(--border); padding-top: 9px; }
   .movement-table th:nth-child(2), .movement-table td:nth-child(2) { display: none; }
   .movement-name { min-width: 135px; }
   .account-history-panel th, .account-history-panel td { padding: 7px 4px; font-size: 11px; }
