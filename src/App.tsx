@@ -57,12 +57,17 @@ type Modal =
   | { type: 'position-import' }
   | { type: 'help' }
 
-function routeFromHash(): { section: Section; accountId?: string } {
+function routeFromHash(): { section: Section; accountId?: string; budgetCategoryId?: string; budgetMonth?: string } {
   const hash = location.hash
   const account = /^#\/cuentas\/([^/]+)\/historial$/.exec(hash)
   if (account) {
     try { return { section: 'cuentas', accountId: decodeURIComponent(account[1]) } }
     catch { return { section: 'cuentas' } }
+  }
+  const budget = /^#\/presupuesto\/categoria\/([^/]+)\/((?:(?:19|20|21)\d{2}|2200)-(?:0[1-9]|1[0-2]))$/.exec(hash)
+  if (budget) {
+    try { return { section: 'presupuesto', budgetCategoryId: decodeURIComponent(budget[1]), budgetMonth: budget[2] } }
+    catch { return { section: 'presupuesto' } }
   }
   return { section: sections.find(item => hash === `#/${item.id}`)?.id ?? 'resumen' }
 }
@@ -164,9 +169,9 @@ export function App() {
   const initials = profile.fullName.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0] ?? '').join('').toLocaleUpperCase('es') || 'PF'
   const market = useMarketPrices(state.accounts, session?.user.id)
   const valued = applyMarketPrices(state, market.prices, today())
-  const [{ section, accountId }, setRoute] = useState(routeFromHash)
+  const [{ section, accountId, budgetCategoryId, budgetMonth }, setRoute] = useState(routeFromHash)
   const activeAccount = state.accounts.find(account => account.id === accountId && (isCash(account) || account.kind === 'card'))
-  const [month, setMonth] = useState(() => monthOf(today()))
+  const [month, setMonth] = useState(() => budgetMonth ?? monthOf(today()))
   const [currency, setCurrency] = useState<Currency>(() => localStorage.getItem('pulso-currency') === 'USD' ? 'USD' : 'DOP')
   const [dark, setDark] = useState(() => localStorage.getItem('pulso-theme') === 'dark')
   const [taxDefault, setTaxDefault] = useState(() => {
@@ -178,7 +183,13 @@ export function App() {
   const [modal, setModal] = useState<Modal>()
   const [toast, setToast] = useState('')
   useEffect(() => {
-    const handler = () => { setRoute(routeFromHash()); setMobile(false); window.scrollTo(0, 0) }
+    const handler = () => {
+      const next = routeFromHash()
+      setRoute(next)
+      if (next.budgetMonth) setMonth(next.budgetMonth)
+      setMobile(false)
+      window.scrollTo(0, 0)
+    }
     window.addEventListener('hashchange', handler)
     return () => window.removeEventListener('hashchange', handler)
   }, [])
@@ -295,7 +306,8 @@ export function App() {
           {section === 'movimientos' && <Journal state={state} month={month} setMonth={setMonth} view={viewMovement} />}
           {section === 'cuentas' && (accountId ? <AccountHistory key={accountId} state={state} account={activeAccount} onView={viewMovement} />
             : <Accounts state={state} currency={currency} {...accountActions} />)}
-          {section === 'presupuesto' && <Budget state={state} currency={currency} month={month} setMonth={setMonth} viewMovement={viewMovement}
+          {section === 'presupuesto' && <Budget state={state} currency={currency} month={budgetMonth ?? month} setMonth={setMonth}
+            categoryId={budgetCategoryId} viewMovement={viewMovement}
             newRule={() => setModal({ type: 'rule' })} editRule={existing => setModal({ type: 'rule', existing })}
             editItem={(rule, occurrence) => setModal({ type: 'occurrence', rule, month, occurrence })}
             confirm={(rule, occurrence) => setModal({ type: 'move', config: { item: { rule, month, occurrence } } })}
@@ -331,7 +343,7 @@ export function App() {
     {modal?.type === 'pension-adjustment' && <PensionAdjustmentForm state={state} account={modal.account} mode={modal.mode} month={modal.month} commit={commit} onClose={close} />}
     {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} showInCalendar={modal.showInCalendar} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'occurrence' && <OccurrenceForm state={state} month={modal.month} rule={modal.rule} occurrence={modal.occurrence} commit={commit} onClose={close} />}
-    {modal?.type === 'target' && <TargetForm state={state} month={month} currency={currency} kind={modal.kind} category={modal.category} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'target' && <TargetForm state={state} month={budgetMonth ?? month} currency={currency} kind={modal.kind} category={modal.category} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'category' && <CategoryForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'price' && <PriceForm state={state} account={modal.account} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'delete' && <DeleteDialog state={state} target={modal.target} commit={commit} onClose={close} />}

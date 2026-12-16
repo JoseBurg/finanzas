@@ -1,13 +1,14 @@
-import { CalendarClock, Check, ChevronDown, Edit3, Minus, PiggyBank, Target, Wallet } from 'lucide-react'
-import { useId, useState } from 'react'
+import { ArrowLeft, CalendarClock, Check, Edit3, Minus, PiggyBank, Target, Wallet } from 'lucide-react'
+import { useState } from 'react'
 import { budgetCurrency, budgetRows, dayLabel, money, monthLabel, monthOf, movementCurrency, numberText, plannedItems, today } from './finance'
-import type { CategoryKind, Currency, Finance, Movement, Occurrence, Rule } from './model'
+import type { Category, CategoryKind, Currency, Finance, Movement, Occurrence, Rule } from './model'
 import { Add, Empty, Metric, PageHeading, Panel, PeriodPicker, Tabs } from './ui'
 
 export interface BudgetProps {
   state: Finance
   currency: Currency
   month: string
+  categoryId?: string
   setMonth: (month: string) => void
   newRule: () => void
   editRule: (rule: Rule) => void
@@ -31,11 +32,60 @@ function categoryProgress(row: BudgetRow) {
   return { fill: 100 - used, label: `${numberText(100 - used)} % disponible` }
 }
 
-export function Budget({ state, currency, month, setMonth, newRule, editRule, editItem, confirm, target, viewMovement }: BudgetProps) {
+function BudgetProgress({ row, currency }: { row: BudgetRow; currency: Currency }) {
+  const balance = row.planned - row.actual
+  const progress = categoryProgress(row)
+  const over = row.kind === 'expense' && row.hasBudget && balance < 0
+  const balanceLabel = row.kind === 'expense' ? (over ? 'Exceso' : 'Disponible') : (balance < 0 ? 'Sobre la meta' : 'Por alcanzar')
+  return <div className="budget-progress-group">
+    {row.hasBudget && <p className="budget-allocated"><span>Presupuesto</span><strong>{money(row.planned, currency, 2)}</strong></p>}
+    <div className={`budget-progress${over ? ' over' : ''}`}>
+      <i style={{ width: `${progress.fill}%` }} aria-hidden="true" />
+      <strong>{progress.label}</strong>
+    </div>
+    {row.hasBudget && <p className={`budget-balance ${over ? 'negative' : 'positive'}`}>
+      <span>{balanceLabel}</span><strong>{money(Math.abs(balance), currency, 2)}</strong>
+    </p>}
+  </div>
+}
+
+function BudgetCategoryDetail({ category, row, currency, month, onBack, target, viewMovement }: {
+  category?: Category; row?: BudgetRow; currency: Currency; month: string
+  onBack: () => void; target: BudgetProps['target']; viewMovement: BudgetProps['viewMovement']
+}) {
+  const back = <a className="button secondary" href="#/presupuesto" onClick={onBack}><ArrowLeft size={16} />Presupuesto</a>
+  if (!category) return <Panel title="Categoría no disponible" action={back} />
+  const detail = row ?? { ...category, planned: 0, actual: 0, hasBudget: false, movements: [] }
+  const movements = [...detail.movements].sort((a, b) => b.movement.date.localeCompare(a.movement.date))
+  return <>
+    <PageHeading title={category.name} subtitle={monthLabel(month)} actions={<>
+      {back}
+      <button type="button" className="button secondary" onClick={() => target(category.kind, category.id)}>
+        {category.kind === 'expense' ? 'Editar límite' : 'Editar meta'}
+      </button>
+    </>} />
+    <Panel><BudgetProgress row={detail} currency={currency} /></Panel>
+    <Panel title="Movimientos">
+      {movements.length ? <ul className="budget-movements">
+        {movements.map(({ movement, amount, nativeAmount, nativeCurrency }) =>
+          <li key={movement.id}><button type="button" className="budget-movement" onClick={() => viewMovement(movement)}>
+            <span><strong>{movement.name}</strong><small>{dayLabel(movement.date)}</small></span>
+            <span><strong>{amount === undefined ? money(nativeAmount, nativeCurrency, 2) : money(amount, currency, 2)}</strong>
+              {amount === undefined && <small>Sin tasa para {currency}</small>}</span>
+          </button></li>)}
+      </ul> : <Empty text="Esta categoría todavía no tiene movimientos en el mes." />}
+    </Panel>
+  </>
+}
+
+export function Budget({ state, currency, month, categoryId, setMonth, newRule, editRule, editItem, confirm, target, viewMovement }: BudgetProps) {
   const [type, setType] = useState<CategoryKind>('expense')
-  const [expandedCategory, setExpandedCategory] = useState<string>()
-  const detailsId = useId()
   const rows = budgetRows(state, month, currency)
+  if (categoryId) {
+    const category = state.categories.find(row => row.id === categoryId)
+    return <BudgetCategoryDetail category={category} row={rows.find(row => row.id === categoryId)} currency={currency} month={month}
+      onBack={() => { if (category) setType(category.kind) }} target={target} viewMovement={viewMovement} />
+  }
   const matching = rows.filter(row => row.kind === type).sort((a, b) =>
     b.planned - a.planned || Number(b.hasBudget) - Number(a.hasBudget) || a.name.localeCompare(b.name, 'es'))
   const planned = matching.reduce((sum, row) => sum + row.planned, 0)
@@ -47,64 +97,28 @@ export function Budget({ state, currency, month, setMonth, newRule, editRule, ed
   const scheduled = items.some(item => item.rule.calendar)
   return <>
     <PageHeading title="Presupuesto mensual" subtitle="Compara tus metas por categoría con lo que registras cada mes."
-      actions={<PeriodPicker value={month} onChange={next => { setMonth(next); setExpandedCategory(undefined) }} />} />
+      actions={<PeriodPicker value={month} onChange={setMonth} />} />
     <div className="section-toolbar">
       <span className={`badge ${future ? 'warning' : 'green'}`}><CalendarClock size={14} />{future ? 'Proyección' : month === monthOf(today()) ? 'Mes actual' : 'Histórico'} · {monthLabel(month)}</span>
       <Add onClick={() => target(type)}>{type === 'expense' ? 'Nuevo límite' : 'Nueva meta'}</Add>
     </div>
     <div className="three-metrics">
       <Metric title={type === 'expense' ? 'Gastos y asignaciones previstos' : 'Ingresos previstos'} value={money(planned, currency)} icon={<Target size={19} />} foot="Total de las categorías" />
-      <Metric title={type === 'expense' ? 'Gastos y asignaciones reales' : 'Ingresos reales'} value={money(actual, currency)} icon={<PiggyBank size={19} />} color="lilac" foot="De movimientos registrados" />
+      <Metric title={type === 'expense' ? 'Gastos y asignaciones registrados' : 'Ingresos registrados'} value={money(actual, currency)} icon={<PiggyBank size={19} />} color="lilac" foot="De movimientos del mes" />
       <Metric title={!hasBudget ? 'Diferencia del presupuesto' : type === 'expense'
         ? remaining >= 0 ? 'Disponible del presupuesto' : 'Exceso del presupuesto'
         : remaining > 0 ? 'Ingresos por alcanzar' : 'Ingresos sobre la meta'}
         value={hasBudget ? money(Math.abs(remaining), currency) : '—'} icon={<Wallet size={19} />}
         color={type === 'expense' && hasBudget && remaining < 0 ? 'peach' : 'blue'} foot={hasBudget ? 'Total del mes' : 'Agrega una meta por categoría'} />
     </div>
-    <Panel title="Presupuestado vs. real" subtitle="Los aportes a ahorro y las cuotas completas se muestran como asignaciones del presupuesto.">
+    <Panel title="Presupuesto por categoría" subtitle="Los aportes a ahorro y las cuotas completas se muestran como asignaciones del presupuesto.">
       <div className="budget-toolbar"><Tabs value={type} values={[[ 'expense', 'Gastos y asignaciones'], ['income', 'Ingresos']]}
-        set={next => { setType(next); setExpandedCategory(undefined) }} /></div>
-      {matching.length ? <div className="budget-rows">{matching.map(row => {
-        const balance = row.planned - row.actual
-        const progress = categoryProgress(row)
-        const over = type === 'expense' && row.hasBudget && balance < 0
-        const expanded = expandedCategory === row.id
-        const id = `${detailsId}-${encodeURIComponent(row.id)}`
-        return <div className="budget-entry" key={row.id}>
-          <button className="budget-row" type="button" aria-label={row.name} aria-describedby={`${id}-progress ${id}-amounts`} aria-expanded={expanded} aria-controls={id}
-            onClick={() => setExpandedCategory(expanded ? undefined : row.id)}>
-            <span className="budget-category"><strong>{row.name}</strong><ChevronDown size={15} aria-hidden="true" /></span>
-            <span id={`${id}-progress`} className={`budget-progress${over ? ' over' : ''}`}>
-              <i style={{ width: `${progress.fill}%` }} aria-hidden="true" />
-              <strong>{progress.label}</strong>
-            </span>
-            <span id={`${id}-amounts`} className="budget-amounts">
-              {row.hasBudget && <span>Presupuesto {money(row.planned, currency, 2)}</span>}
-              <strong>Real {money(row.actual, currency, 2)}</strong>
-              {type === 'expense' && row.hasBudget && <small className={over ? 'negative' : 'positive'}>
-                {over ? 'Exceso' : 'Disponible'} · {money(Math.abs(balance), currency, 2)}
-              </small>}
-            </span>
-          </button>
-          <div id={id} className="budget-detail" hidden={!expanded}>
-            {expanded && <>
-              <div className="budget-detail-heading">
-                <h3>Movimientos</h3>
-                <button className="text-button" type="button" onClick={() => target(type, row.id)}
-                  aria-label={`Editar ${type === 'expense' ? 'límite' : 'meta'} de ${row.name}`} title="Editar presupuesto">{row.name}</button>
-              </div>
-              {row.movements.length ? <ul className="budget-movements">
-                {[...row.movements].sort((a, b) => b.movement.date.localeCompare(a.movement.date)).map(({ movement, amount, nativeAmount, nativeCurrency }) =>
-                  <li key={movement.id}><button type="button" className="budget-movement" onClick={() => viewMovement(movement)}>
-                    <span><strong>{movement.name}</strong><small>{dayLabel(movement.date)}</small></span>
-                    <span><strong>{amount === undefined ? money(nativeAmount, nativeCurrency, 2) : money(amount, currency, 2)}</strong>
-                      {amount === undefined && <small>Sin tasa para {currency}</small>}</span>
-                  </button></li>)}
-              </ul> : <Empty text="Esta categoría todavía no tiene movimientos en el mes." />}
-            </>}
-          </div>
-        </div>
-      })}</div> : <Empty text="Aún no hay presupuesto ni movimientos en estas categorías." />}
+        set={setType} /></div>
+      {matching.length ? <div className="budget-rows">{matching.map(row =>
+        <div className="budget-row" key={row.id}>
+          <a className="budget-category" href={`#/presupuesto/categoria/${encodeURIComponent(row.id)}/${month}`}>{row.name}</a>
+          <BudgetProgress row={row} currency={currency} />
+        </div>)}</div> : <Empty text="Aún no hay presupuesto ni movimientos en estas categorías." />}
     </Panel>
     <Panel title="Partidas del mes" subtitle="Importes recurrentes incluidos en la planificación mensual.">
       {items.length ? <div className="table-scroll"><table><thead><tr><th>Partida</th>{scheduled && <th>Fecha programada</th>}<th>Proyección</th><th>Importe confirmado</th><th>Estado</th><th>Acciones</th></tr></thead>
