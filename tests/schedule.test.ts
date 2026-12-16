@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyFinance, ids } from '../src/model.ts'
+import { budgetRows } from '../src/finance.ts'
 import { calendarDays, calendarItems, calendarUrgency, cardPaymentsThrough, pendingAtCut } from '../src/schedule.ts'
 
 test('el calendario comienza en lunes y conserva el 29 de febrero', () => {
@@ -14,9 +15,9 @@ test('el calendario comienza en lunes y conserva el 29 de febrero', () => {
 test('el semáforo separa la urgencia de la confirmación y aplica los límites de días', () => {
   const state = emptyFinance()
   state.rules = [
-    { id: 'income', name: 'Nómina', kind: 'income', amount: 51100, day: 6, start: '2026-12' },
-    { id: 'bill', name: 'Servicio', kind: 'expense', amount: 12700, day: 13, start: '2026-12' },
-    { id: 'saved', name: 'Ahorro', kind: 'transfer', amount: 2000, day: 17, start: '2026-12' },
+    { id: 'income', name: 'Nómina', kind: 'income', amount: 51100, day: 6, start: '2026-12', calendar: true },
+    { id: 'bill', name: 'Servicio', kind: 'expense', amount: 12700, day: 13, start: '2026-12', calendar: true },
+    { id: 'saved', name: 'Ahorro', kind: 'transfer', amount: 2000, day: 17, start: '2026-12', calendar: true },
   ]
   const [income, bill, saving] = calendarItems(state, '2026-12', '2026-12-10')
   assert.equal(income.flow, 'income')
@@ -83,11 +84,28 @@ test('una regla de cuota reemplaza la proyección y el préstamo muestra solo el
   assert.equal(debt.date, '2026-12-04')
   assert.equal(loan.amount, 1290)
   assert.equal(loan.flow, 'income')
-  state.rules = [{ id: 'planned', name: 'Cuota programada', kind: 'debt_payment', to: 'debt', category: ids.loanPayment, amount: 21000, day: 5, start: '2026-12' }]
+  state.rules = [{ id: 'planned', name: 'Cuota programada', kind: 'debt_payment', to: 'debt', category: ids.loanPayment, amount: 21000, day: 5, start: '2026-12', calendar: true }]
   const scheduled = calendarItems(state, '2026-12', now).filter(item => item.flow === 'payment')
   assert.equal(scheduled.length, 1)
   assert.equal(scheduled[0].source.type, 'rule')
   assert.equal(scheduled[0].amount, 21000)
+})
+
+test('las metas y las reglas sin agenda cuentan en el presupuesto sin generar vencimientos', () => {
+  const state = emptyFinance()
+  const month = '2026-12'
+  state.rules = [
+    { id: 'old', name: 'Transporte', kind: 'expense', category: 'expense-3', amount: 30000, day: 10, start: month },
+    { id: 'new', name: 'Comida', kind: 'expense', category: 'expense-8', amount: 25000, day: 1, start: month, calendar: false },
+    { id: 'scheduled', name: 'Luz', kind: 'expense', category: 'expense-9', amount: 10000, day: 20, start: month, calendar: true },
+  ]
+  state.targets = [{ month, category: 'expense-8', amount: 120000 }]
+  state.journal = [{ id: 'spend', date: '2026-12-10', kind: 'expense', name: 'Compra', amount: 30000, category: 'expense-8' }]
+  assert.deepEqual(calendarItems(state, month, '2026-12-15').map(row => row.name), ['Luz'])
+  const rows = budgetRows(state, month, 'DOP')
+  assert.equal(rows.find(row => row.id === 'expense-3')?.planned, 30000)
+  assert.equal(rows.find(row => row.id === 'expense-8')?.planned, 120000)
+  assert.equal(rows.find(row => row.id === 'expense-8')?.actual, 30000)
 })
 
 test('el pendiente manual conserva el saldo total y descuenta pagos nuevos del mismo día', () => {

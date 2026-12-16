@@ -37,7 +37,7 @@ Las tablas `pulso_*` usan RLS y claves foráneas por titular. `pulso_save` compr
 
 - Los movimientos guardan importes en centavos en sus monedas originales. Una compra en USD puede guardarse sin tasa. Para convertir un resultado, Pulso usa la tasa de la operación o una tasa disponible para esa fecha. Los pagos y transferencias entre monedas conservan por separado el importe de origen y el recibido.
 - La liquidez corriente usa los saldos de tarjeta y el capital proyectado de las deudas a 12 meses. La cobertura de gastos usa hasta tres meses cerrados. Los cocientes sin denominador se muestran con un guion.
-- Las partidas fijas se generan al consultar el mes. Cada combinación regla-mes admite una única confirmación. La comparación de presupuesto incluye las cuotas completas y las asignaciones a ahorro. Esos importes tienen el efecto contable indicado arriba.
+- El presupuesto compara los límites y las metas mensuales por categoría con los movimientos registrados. Incluye las cuotas completas y las asignaciones a ahorro. Cada partida programada admite una confirmación por mes.
 - Los intereses históricos de deuda se estiman sobre el saldo diario con base de 365 días. La tabla de amortización usa tasa anual dividida entre 12 y ajusta el capital restante en la última cuota.
 - El ahorro de alto rendimiento usa el saldo de cierre diario. La proyección conserva el saldo vigente para los días restantes. El precio de mercado, la tasa de cambio y el interés efectivamente acreditado se registran manualmente.
 
@@ -45,7 +45,7 @@ Las tablas `pulso_*` usan RLS y claves foráneas por titular. `pulso_save` compr
 - **Editar** permite corregir los registros o eliminarlos. Eliminar una cuenta, deuda o préstamo quita también sus movimientos, reglas vinculadas y valoraciones. La confirmación muestra el alcance y la validación evita que otros saldos queden inconsistentes.
 - Eliminar una regla conserva los movimientos confirmados. Eliminar un movimiento confirmado libera su partida para volver a registrarla.
 
-- **Calendario** separa pagos y gastos, ingresos y transferencias. Las partidas fijas confirmadas se consultan en su fecha programada y quedan fuera del semáforo. Para tarjetas, el calendario estima el saldo por corte y aplica los pagos a los cortes más antiguos. El pendiente declarado al editar una tarjeta concilia la parte ya facturada del saldo, sin crear un movimiento. Las cuotas sin partida fija y los intereses por cobrar son proyecciones.
+- **Calendario** separa pagos y gastos, ingresos y transferencias. Muestra las partidas marcadas para el calendario en su fecha programada. Las confirmadas quedan fuera del semáforo. Para tarjetas, estima el saldo por corte y aplica los pagos a los cortes más antiguos. El pendiente declarado al editar una tarjeta concilia la parte ya facturada del saldo, sin crear un movimiento. Las cuotas sin partida programada y los intereses por cobrar son proyecciones.
 
 ## Cotizaciones en USD
 

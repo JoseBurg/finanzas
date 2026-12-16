@@ -351,7 +351,7 @@ export function budgetRows(s: Finance, month: string, currency: Currency) {
     actual.set(entry.category, (actual.get(entry.category) ?? 0) + convert(value, native, currency, entryRate ?? 1))
   }
   return s.categories.filter(category => planned.has(category.id) || actual.has(category.id)).map(category => ({
-    ...category, planned: planned.get(category.id) ?? 0, actual: actual.get(category.id) ?? 0,
+    ...category, planned: planned.get(category.id) ?? 0, actual: actual.get(category.id) ?? 0, hasBudget: planned.has(category.id),
   }))
 }
 

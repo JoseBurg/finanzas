@@ -1,7 +1,7 @@
 import { Activity, ArrowLeftRight, BookOpen, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleHelp, CircleUserRound, CreditCard, FlaskConical, LayoutDashboard, Landmark, ListChecks, LogIn, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Settings, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import type { Session } from '@supabase/supabase-js'
+import type { Session, User } from '@supabase/supabase-js'
 import { AccountHistory, Accounts } from './Accounts'
 import { Budget } from './Budget'
 import { Calendar } from './Calendar'
@@ -15,7 +15,7 @@ import { Debts, Portfolio } from './Portfolio'
 import { AccountForm, CategoryForm, CreditCardForm, DeleteDialog, MovementDetail, MovementForm, MovementPicker, OccurrenceForm, PensionAccountForm, PensionAdjustmentForm, PriceForm, RuleForm, TargetForm } from './forms'
 import type { Commit, MoveConfig } from './forms'
 import { isCash, monthOf, numberText, rateFor, today } from './finance'
-import type { Account, AccountKind, Category, Currency, Finance, Movement, Occurrence, Rule } from './model'
+import type { Account, AccountKind, Category, CategoryKind, Currency, Finance, Movement, Occurrence, Rule } from './model'
 import { emptyFinance, movementLabels, pensionAssetType } from './model'
 import type { DeleteTarget } from './records'
 import { defaultTransactionTaxRate, validTransactionTaxRate } from './transaction-tax'
@@ -46,9 +46,9 @@ type Modal =
   | { type: 'show'; movement: Movement }
   | { type: 'account'; kind: AccountKind; existing?: Account; preset?: string }
   | { type: 'pension-adjustment'; account: Account; mode: 'salary' | 'return'; month: string }
-  | { type: 'rule'; existing?: Rule }
+  | { type: 'rule'; existing?: Rule; showInCalendar?: boolean }
   | { type: 'occurrence'; rule: Rule; month: string; occurrence?: Occurrence }
-  | { type: 'target'; category?: string }
+  | { type: 'target'; kind: CategoryKind; category?: string }
   | { type: 'category'; existing?: Category }
   | { type: 'price'; account?: Account }
   | { type: 'delete'; target: DeleteTarget }
@@ -69,6 +69,29 @@ function routeFromHash(): { section: Section; accountId?: string } {
 
 function messageFrom(error: unknown) {
   return typeof error === 'object' && error && 'message' in error ? String(error.message) : 'Ocurrió un error al guardar los datos.'
+}
+
+function profileName(user?: User) {
+  const metadata = user?.user_metadata ?? {}
+  const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+  const givenName = text(metadata.given_name) || text(metadata.first_name)
+  const familyName = text(metadata.family_name) || text(metadata.last_name)
+  const fullName = [givenName, familyName].filter(Boolean).join(' ') || text(metadata.full_name) || text(metadata.name)
+  return { givenName, familyName, fullName }
+}
+
+function readProfileName(form: FormData) {
+  const givenName = String(form.get('given_name') ?? '').trim()
+  const familyName = String(form.get('family_name') ?? '').trim()
+  if (!givenName || !familyName || givenName.length > 60 || familyName.length > 60) return
+  return { given_name: givenName, family_name: familyName, full_name: `${givenName} ${familyName}` }
+}
+
+function ProfileNameFields({ givenName, familyName }: { givenName?: string; familyName?: string }) {
+  return <>
+    <Field label="Nombre"><input name="given_name" autoComplete="given-name" defaultValue={givenName} maxLength={60} required /></Field>
+    <Field label="Apellido"><input name="family_name" autoComplete="family-name" defaultValue={familyName} maxLength={60} required /></Field>
+  </>
 }
 
 function useFinance() {
@@ -137,6 +160,8 @@ function useFinance() {
 
 export function App() {
   const { state, session, loading, cloudError, refresh, store } = useFinance()
+  const profile = profileName(session?.user)
+  const initials = profile.fullName.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0] ?? '').join('').toLocaleUpperCase('es') || 'PF'
   const market = useMarketPrices(state.accounts, session?.user.id)
   const valued = applyMarketPrices(state, market.prices, today())
   const [{ section, accountId }, setRoute] = useState(routeFromHash)
@@ -226,6 +251,11 @@ export function App() {
       <a className="brand" href="#/resumen" onClick={() => go('resumen')}>
         <img className="brand-symbol" src={pulsoIcon} width={44} height={44} alt="" /><span>Pulso<small>FINANZAS PERSONALES</small></span>
       </a>
+      <button className="sidebar-profile" type="button" onClick={openProfile}>
+        <span className="avatar" aria-hidden="true">{initials}</span>
+        <span><strong>{profile.fullName || (session ? 'Mi cuenta' : 'Mi espacio')}</strong><small>{session ? 'Cuenta personal' : 'Finanzas personales'}</small></span>
+        <ChevronRight size={15} aria-hidden="true" />
+      </button>
       <nav className="navigation" aria-label="Navegación principal">
         <span className="nav-caption">GENERAL</span>
         {generalSections.map(({ id, name, icon: Icon }) => <a key={id} href={`#/${id}`} onClick={() => go(id)} aria-current={section === id ? 'page' : undefined}><Icon size={18} />{name}{section === id && <span />}</a>)}
@@ -237,11 +267,6 @@ export function App() {
           <a href="#/configuracion" onClick={() => go('configuracion')} aria-current={section === 'configuracion' ? 'page' : undefined}><Settings size={18} />Configuración</a>
           <button type="button" onClick={() => setModal({ type: 'help' })}><CircleHelp size={18} />Ayuda</button>
         </nav>
-        <button className="sidebar-profile" type="button" onClick={openProfile}>
-          <span className="avatar">{session?.user.email ? session.user.email.slice(0, 2).toUpperCase() : 'PF'}</span>
-          <span><strong>{session?.user.email ?? 'Mi espacio'}</strong><small>{session ? 'Cuenta personal' : 'Finanzas personales'}</small></span>
-          <ChevronRight size={15} />
-        </button>
       </div>
     </aside>
     <div className="workspace">
@@ -275,14 +300,14 @@ export function App() {
             newRule={() => setModal({ type: 'rule' })} editRule={existing => setModal({ type: 'rule', existing })}
             editItem={(rule, occurrence) => setModal({ type: 'occurrence', rule, month, occurrence })}
             confirm={(rule, occurrence) => setModal({ type: 'move', config: { item: { rule, month, occurrence } } })}
-            target={category => setModal({ type: 'target', category })} />}
+            target={(kind, category) => setModal({ type: 'target', kind, category })} />}
           {section === 'calendario' && <Calendar state={state} month={month} setMonth={setMonth}
-            onNewRule={() => setModal({ type: 'rule' })} onOpen={openCalendarItem} />}
+            onNewRule={() => setModal({ type: 'rule', showInCalendar: true })} onOpen={openCalendarItem} />}
           {section === 'deudas' && <Debts state={state} {...accountActions} viewMovement={viewMovement} />}
           {section === 'inversiones' && <Portfolio state={valued} market={market} onImport={() => setModal({ type: 'position-import' })} currency={currency} month={month} setMonth={setMonth} {...accountActions}
             openSavings={() => go('cuentas')} adjustPension={(account, mode, selected = month) => setModal({ type: 'pension-adjustment', account, mode, month: selected })}
             price={account => setModal({ type: 'price', account })} viewMovement={viewMovement} />}
-          {section === 'configuracion' && <Preferences state={state} openRate={() => setModal({ type: 'price' })}
+          {section === 'configuracion' && <Preferences state={state} user={session?.user} openRate={() => setModal({ type: 'price' })}
             openCategory={existing => setModal({ type: 'category', existing })} rate={currentRate} taxDefault={taxDefault}
             onTaxDefault={value => {
               localStorage.setItem('pulso-transaction-tax', String(value))
@@ -305,16 +330,18 @@ export function App() {
         ? <PensionAccountForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />
         : <AccountForm state={state} kind={modal.kind} existing={modal.existing} preset={modal.preset} commit={commit} onClose={close} onDelete={deleteRecord} />)}
     {modal?.type === 'pension-adjustment' && <PensionAdjustmentForm state={state} account={modal.account} mode={modal.mode} month={modal.month} commit={commit} onClose={close} />}
-    {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} showInCalendar={modal.showInCalendar} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'occurrence' && <OccurrenceForm state={state} month={modal.month} rule={modal.rule} occurrence={modal.occurrence} commit={commit} onClose={close} />}
-    {modal?.type === 'target' && <TargetForm state={state} month={month} currency={currency} category={modal.category} commit={commit} onClose={close} onDelete={deleteRecord} />}
+    {modal?.type === 'target' && <TargetForm state={state} month={month} currency={currency} kind={modal.kind} category={modal.category} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'category' && <CategoryForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'price' && <PriceForm state={state} account={modal.account} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'delete' && <DeleteDialog state={state} target={modal.target} commit={commit} onClose={close} />}
     {modal?.type === 'profile' && session && <Dialog title="Mi cuenta" onClose={close}>
       <div className="help-content">
+        {profile.fullName && <strong>{profile.fullName}</strong>}
         <p>{session.user.email}</p>
         <div className="heading-actions">
+          <button type="button" className="button secondary" onClick={() => { close(); go('configuracion') }}><CircleUserRound size={16} />Editar perfil</button>
           <button type="button" className="button secondary" onClick={() => { close(); refresh() }}><RefreshCw size={16} />Actualizar datos</button>
           <button type="button" className="button secondary" onClick={async () => {
             const result = await supabase?.auth.signOut()
@@ -353,13 +380,14 @@ function Journal({ state, month, setMonth, view }: { state: Finance; month: stri
   </>
 }
 
-function Preferences({ state, openRate, openCategory, accountAction, rate, taxDefault, onTaxDefault }: {
+function Preferences({ state, user, openRate, openCategory, accountAction, rate, taxDefault, onTaxDefault }: {
   state: Finance; openRate: () => void; openCategory: (c?: Category) => void; accountAction?: ReactNode; rate?: number
-  taxDefault: number; onTaxDefault: (value: number) => void
+  user?: User; taxDefault: number; onTaxDefault: (value: number) => void
 }) {
   const [tab, setTab] = useState<'expense' | 'income'>('expense')
   return <>
-    <PageHeading title="Configuración" subtitle="Administra tus categorías y el tipo de cambio." actions={accountAction} />
+    <PageHeading title="Configuración" subtitle="Administra tu perfil, tus categorías y el tipo de cambio." actions={accountAction} />
+    {user && <ProfilePreferences key={user.id} user={user} />}
     <Panel title="Tipo de cambio" subtitle="Conversión entre pesos dominicanos y dólares." className="settings-panel"
       action={<button className="button secondary" type="button" onClick={openRate}>Gestionar tasas</button>}>
       <strong>{rate ? `RD$\u00a0${numberText(rate, 4)} / US$\u00a01` : 'Sin tasa registrada'}</strong>
@@ -384,6 +412,36 @@ function Preferences({ state, openRate, openCategory, accountAction, rate, taxDe
   </>
 }
 
+function ProfilePreferences({ user }: { user: User }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || !supabase) return
+    const name = readProfileName(new FormData(event.currentTarget))
+    setSaved(false)
+    if (!name) return setError('Introduce tu nombre y apellido.')
+    setError('')
+    setBusy(true)
+    try {
+      const { error } = await supabase.auth.updateUser({ data: name })
+      if (error) throw error
+      setSaved(true)
+    } catch (error) { setError(messageFrom(error)) } finally { setBusy(false) }
+  }
+  return <Panel title="Perfil" subtitle="Este nombre aparece debajo del logo de Pulso.">
+    <form className="form-grid profile-form" onSubmit={save} onChange={() => setSaved(false)}>
+      <ProfileNameFields {...profileName(user)} />
+      <div className="form-actions">
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {saved && <p className="form-tip" role="status">Perfil actualizado.</p>}
+        <button type="submit" className="button primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar perfil'}</button>
+      </div>
+    </form>
+  </Panel>
+}
+
 function AuthDialog({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [busy, setBusy] = useState(false)
@@ -395,12 +453,14 @@ function AuthDialog({ onClose }: { onClose: () => void }) {
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email')).trim()
     const password = String(form.get('password'))
+    const name = mode === 'signup' ? readProfileName(form) : undefined
+    if (mode === 'signup' && !name) return setError('Introduce tu nombre y apellido.')
     setError('')
     setNotice('')
     setBusy(true)
     try {
       const result = mode === 'login' ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })
+        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: name } })
       if (result.error) {
         const known: Record<string, string> = { invalid_credentials: 'El correo o la contraseña son incorrectos.', email_not_confirmed: 'Confirma el correo antes de iniciar sesión.',
           over_email_send_rate_limit: 'Se alcanzó el límite de correos. Intenta más tarde.', signup_disabled: 'El registro de cuentas está desactivado.',
@@ -412,6 +472,7 @@ function AuthDialog({ onClose }: { onClose: () => void }) {
   }
   return <Dialog title="Tu espacio privado" onClose={onClose}><form className="form-grid" onSubmit={auth}>
     <div className="wide"><Tabs value={mode} values={[[ 'login', 'Iniciar sesión'], ['signup', 'Crear cuenta']]} set={next => { setMode(next); setError(''); setNotice('') }} /></div>
+    {mode === 'signup' && <ProfileNameFields />}
     <Field label="Correo electrónico" wide><input type="email" name="email" autoComplete="email" required /></Field>
     <Field label="Contraseña" wide><input type="password" name="password" minLength={mode === 'signup' ? 8 : 1} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} required /></Field>
     {error && <p className="form-error wide" role="alert">{error}</p>}

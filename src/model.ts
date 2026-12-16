@@ -80,6 +80,7 @@ export interface Rule {
   kind: RuleKind
   amount: number
   day: number
+  calendar?: boolean
   start: string
   end?: string
   from?: string

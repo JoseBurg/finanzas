@@ -131,7 +131,7 @@ export function pendingAtCut(state: Finance, card: Account, now: string) {
 
 export function calendarItems(state: Finance, month: string, now: string): CalendarItem[] {
   const actual = new Map(state.journal.map(entry => [entry.id, entry]))
-  const planned = plannedItems(state, month)
+  const planned = plannedItems(state, month).filter(({ rule }) => rule.calendar)
   const items = planned.map<CalendarItem>(({ rule, occurrence, date, planned: expected }) => {
     const payment = occurrence?.movement ? actual.get(occurrence.movement) : undefined
     return {

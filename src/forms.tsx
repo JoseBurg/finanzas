@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { accountFor, addMonths, amount, balances, budgetCurrency, convert, inMonth, isCash, isLiability, isSecurity, isValuedAsset, money, monthEnd, monthOf, numberText, pensionSalary, pensionSchedule, positionCost, positionValue, quoteFor, rateFor, today, validateBalances, validateMovement } from './finance'
 import { accountLabels, ids, movementLabels, pensionAssetType } from './model'
-import type { Account, AccountKind, AssetClass, Category, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
+import type { Account, AccountKind, AssetClass, Category, CategoryKind, Currency, Finance, Movement, MovementKind, Occurrence, Rule, RuleKind } from './model'
 import { cardAccounts, cardCredit } from './cards'
 import { cardPaymentsThrough, pendingAtCut } from './schedule'
 import { supportsTransactionTax, transactionTaxAmount, transactionTaxCategory, validTransactionTaxRate } from './transaction-tax'
@@ -677,8 +677,11 @@ export function AccountForm({ state, kind, existing, preset, commit, onClose, on
   </Dialog>
 }
 
-export function RuleForm({ state, month, existing, commit, onClose, onDelete }: { state: Finance; month: string; existing?: Rule; commit: Commit; onClose: Close; onDelete: Delete }) {
+export function RuleForm({ state, month, existing, showInCalendar = false, commit, onClose, onDelete }: {
+  state: Finance; month: string; existing?: Rule; showInCalendar?: boolean; commit: Commit; onClose: Close; onDelete: Delete
+}) {
   const [kind, setKind] = useState<RuleKind>(existing?.kind ?? 'expense')
+  const [calendar, setCalendar] = useState(existing ? Boolean(existing.calendar) : showInCalendar)
   const [source, setSource] = useState(existing?.from ?? '')
   const from = accountFor(state, source)
   const [destination, setDestination] = useState(existing?.to ?? '')
@@ -697,10 +700,11 @@ export function RuleForm({ state, month, existing, commit, onClose, onDelete }: 
     const category = hasCategory ? optional(form, 'category') : undefined
     const row: Rule = { id: uid(), name: value(form, 'name') || defaultConcept(kind, categories, category),
       kind, from: kind !== 'income' ? source || undefined : undefined, to: kind !== 'expense' ? destination || undefined : undefined, category,
-      start, end, day: n(form, 'day'), amount: amount(form.get('amount')) }
+      start, end, day: calendar ? n(form, 'day') : existing?.day ?? 1, calendar, amount: amount(form.get('amount')) }
     if (!Number.isSafeInteger(row.amount)) return setError('Revisa el importe.')
     if (end && end < start) return setError('El último mes debe ser igual o posterior al primero.')
-    if ([row.from, row.to].some(id => id && (accountFor(state, id)?.opened ?? '') > inMonth(start, row.day))) return setError('La primera partida debe ocurrir después de la apertura de las cuentas.')
+    const firstDate = calendar ? inMonth(start, row.day) : monthEnd(start)
+    if ([row.from, row.to].some(id => id && (accountFor(state, id)?.opened ?? '') > firstDate)) return setError('La primera partida debe ocurrir después de la apertura de las cuentas.')
     const rules = existing ? state.rules.flatMap(r => r.id !== existing.id ? [r]
       : r.start < start ? [{ ...r, end: addMonths(start, -1) }] : state.occurrences.some(o => o.rule === r.id) ? [r] : []) : state.rules
     if (existing && rules.some(r => r.id === existing.id && !r.end)) return setError('Elige un primer mes posterior a las partidas ya guardadas.')
@@ -716,7 +720,8 @@ export function RuleForm({ state, month, existing, commit, onClose, onDelete }: 
       {kind !== 'income' && <Field label="Cuenta de origen"><Select value={source} required onChange={e => setSource(e.target.value)}><AccountOptions accounts={sources(state, kind)} /></Select></Field>}
       {kind !== 'expense' && <Field label="Cuenta de destino"><Select value={destination} required onChange={e => setDestination(e.target.value)}><AccountOptions accounts={destinations(state, kind, from)} /></Select></Field>}
       {hasCategory && <Field label="Categoría"><Select key={kind} name="category" required={kind !== 'transfer'} defaultValue={existing?.category ?? (kind === 'debt_payment' ? ids.loanPayment : '')}><CategoryOptions categories={categories} optional={kind === 'transfer'} /></Select></Field>}
-      <Field label="Día del mes"><Numeric name="day" min={1} max={31} step="1" value={existing?.day} required /></Field>
+      <label className="check-row wide"><input type="checkbox" checked={calendar} onChange={event => setCalendar(event.target.checked)} />Mostrar en el calendario</label>
+      {calendar && <Field label="Día del mes"><Numeric name="day" min={1} max={31} step="1" value={existing?.day} required /></Field>}
       <Field label="Primer mes"><input type="month" name="start" required defaultValue={defaultStart} min={existing ? firstEditMonth : '1900-01'} max="2200-12" /></Field>
       <Field label="Último mes (opcional)"><input type="month" name="end" defaultValue={existing?.end} min="1900-01" max="2200-12" /></Field>
       <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'rule', rule: existing }) : undefined} />
@@ -739,7 +744,9 @@ export function OccurrenceForm({ state, rule, month, occurrence, disabled, commi
   </form></Dialog>
 }
 
-export function TargetForm({ state, month, category, currency, commit, onClose, onDelete }: { state: Finance; month: string; category?: string; currency: Currency; commit: Commit; onClose: Close; onDelete: Delete }) {
+export function TargetForm({ state, month, category, currency, kind, commit, onClose, onDelete }: {
+  state: Finance; month: string; category?: string; currency: Currency; kind: CategoryKind; commit: Commit; onClose: Close; onDelete: Delete
+}) {
   const [selected, setSelected] = useState(category ?? '')
   const { error, setError, busy, save } = useSave(commit, onClose)
   const rate = rateFor(state, monthEnd(month))
@@ -752,10 +759,10 @@ export function TargetForm({ state, month, category, currency, commit, onClose, 
     const row = { month, category: selected, amount: convert(amount(data.get('amount')), currency, 'DOP', rate ?? 1) }
     void save({ ...state, targets: replace(state.targets, row, match) }, 'Meta guardada.')
   }
-  return <Dialog adjustable onClose={onClose} title="Meta por categoría"><form className="form-grid" onSubmit={submit}>
-    <Field label="Categoría" wide><Select required value={selected} onChange={e => setSelected(e.target.value)}><CategoryOptions categories={state.categories.filter(c => c.active || c.id === category)} /></Select></Field>
+  return <Dialog adjustable onClose={onClose} title={kind === 'expense' ? 'Límite por categoría' : 'Meta de ingresos'}><form className="form-grid" onSubmit={submit}>
+    <Field label="Categoría" wide><Select required value={selected} onChange={e => setSelected(e.target.value)}><CategoryOptions categories={state.categories.filter(c => c.kind === kind && (c.active || c.id === category))} /></Select></Field>
     <Field label={`Presupuesto total (${currency})`} wide><Numeric key={selected} name="amount" value={old ? convert(old.amount, 'DOP', currency, rate ?? 1) / 100 : undefined} required /></Field>
-    <p className="form-tip wide">La meta sustituye la suma de partidas fijas de esta categoría para el mes.</p>
+    <p className="form-tip wide">Este importe se usa al comparar el presupuesto con tus movimientos del mes.</p>
     <FormActions error={error} busy={busy} onClose={onClose} onDelete={old ? () => onDelete({ type: 'target', target: old }) : undefined} />
   </form></Dialog>
 }
