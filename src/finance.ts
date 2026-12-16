@@ -321,9 +321,10 @@ export function upcoming(day: number, now: string) {
 
 export function plannedItems(s: Finance, month: string) {
   return s.rules.filter(rule => rule.start <= month && (!rule.end || rule.end >= month))
-    .map(rule => {
+    .flatMap(rule => {
       const occurrence = s.occurrences.find(o => o.rule === rule.id && o.month === month)
-      return { rule, occurrence, date: inMonth(month, rule.day), planned: occurrence?.amount ?? rule.amount }
+      if (occurrence?.removed) return []
+      return [{ rule, occurrence, date: inMonth(month, rule.day), planned: occurrence?.amount ?? rule.amount }]
     }).sort((a, b) => a.date.localeCompare(b.date) || a.rule.name.localeCompare(b.rule.name))
 }
 

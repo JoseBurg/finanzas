@@ -342,7 +342,7 @@ export function App() {
         : <AccountForm state={state} kind={modal.kind} existing={modal.existing} preset={modal.preset} commit={commit} onClose={close} onDelete={deleteRecord} />)}
     {modal?.type === 'pension-adjustment' && <PensionAdjustmentForm state={state} account={modal.account} mode={modal.mode} month={modal.month} commit={commit} onClose={close} />}
     {modal?.type === 'rule' && <RuleForm state={state} month={month} existing={modal.existing} showInCalendar={modal.showInCalendar} commit={commit} onClose={close} onDelete={deleteRecord} />}
-    {modal?.type === 'occurrence' && <OccurrenceForm state={state} month={modal.month} rule={modal.rule} occurrence={modal.occurrence} commit={commit} onClose={close} />}
+    {modal?.type === 'occurrence' && <OccurrenceForm state={state} month={modal.month} rule={modal.rule} occurrence={modal.occurrence} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'target' && <TargetForm state={state} month={budgetMonth ?? month} currency={currency} kind={modal.kind} category={modal.category} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'category' && <CategoryForm state={state} existing={modal.existing} commit={commit} onClose={close} onDelete={deleteRecord} />}
     {modal?.type === 'price' && <PriceForm state={state} account={modal.account} commit={commit} onClose={close} onDelete={deleteRecord} />}

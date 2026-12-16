@@ -1,10 +1,12 @@
 import type { Account, Category, Finance, Movement, Quote, Rate, Rule, Target } from './model.ts'
 import { cardAccounts } from './cards.ts'
+import { monthLabel } from './finance.ts'
 
 export type DeleteTarget =
   | { type: 'account'; account: Account }
   | { type: 'movement'; movement: Movement }
   | { type: 'rule'; rule: Rule }
+  | { type: 'occurrence'; rule: Rule; month: string }
   | { type: 'category'; category: Category }
   | { type: 'target'; target: Target }
   | { type: 'quote'; quote: Quote }
@@ -71,6 +73,17 @@ export function removeRecord(state: Finance, target: DeleteTarget): { next: Fina
         impact: 'Se eliminarán las proyecciones de esta regla. Los movimientos ya confirmados seguirán en el diario.',
         next: { ...state, ...removeLinks(state, new Set(), new Set([target.rule.id])) },
       }
+    case 'occurrence': {
+      const { rule, month } = target
+      const matches = (row: Finance['occurrences'][number]) => row.rule === rule.id && row.month === month
+      const previous = state.occurrences.find(matches)
+      const occurrence = { rule: rule.id, month, amount: rule.amount, ...previous, removed: true }
+      return {
+        name: rule.name,
+        impact: `La partida se quitará del presupuesto de ${monthLabel(month)}.`,
+        next: { ...state, occurrences: [...state.occurrences.filter(row => !matches(row)), occurrence] },
+      }
+    }
     case 'category': {
       const { category } = target
       const used = [...state.journal, ...state.rules, ...state.targets].some(item => item.category === category.id)

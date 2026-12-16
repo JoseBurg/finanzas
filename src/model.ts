@@ -94,6 +94,7 @@ export interface Occurrence {
   amount: number
   movement?: string
   skipped?: boolean
+  removed?: boolean
 }
 
 export interface Target {

@@ -85,10 +85,12 @@ function useSave(commit: Commit, onClose: Close) {
   return { error, setError, busy, save }
 }
 
-function FormActions({ error, busy, button = 'Guardar', onClose, onDelete }: { error: string; busy: boolean; button?: string; onClose: Close; onDelete?: Close }) {
+function FormActions({ error, busy, button = 'Guardar', deleteLabel = 'Eliminar', onClose, onDelete }: {
+  error: string; busy: boolean; button?: string; deleteLabel?: string; onClose: Close; onDelete?: Close
+}) {
   return <div className="form-actions">
     {error && <p className="form-error" role="alert">{error}</p>}
-    {onDelete && <button type="button" className="button danger delete-action" onClick={onDelete} disabled={busy}><Trash2 size={15} />Eliminar</button>}
+    {onDelete && <button type="button" className="button danger delete-action" onClick={onDelete} disabled={busy}><Trash2 size={15} />{deleteLabel}</button>}
     <button type="button" className="button secondary" onClick={onClose}>Cancelar</button>
     <button type="submit" className="button primary" disabled={busy}>{busy ? 'Guardando…' : button}</button>
   </div>
@@ -286,7 +288,7 @@ export function MovementForm({ state, config, taxDefault, commit, onClose, onDel
       next.journal.push(row)
     }
     if (item && rule) {
-      const occurrence: Occurrence = { month: item.month, rule: rule.id, movement: entry.id, amount: item.occurrence?.amount ?? rule.amount }
+      const occurrence: Occurrence = { month: item.month, rule: rule.id, movement: entry.id, amount: item.occurrence?.amount ?? rule.amount, removed: item.occurrence?.removed }
       next.occurrences = replace(state.occurrences, occurrence, row => row.rule === rule.id && row.month === item.month)
     }
     void save(next, original ? 'Movimiento actualizado.' : extras.length ? `${extras.length + 1} gastos registrados.` : 'Movimiento registrado.')
@@ -724,23 +726,27 @@ export function RuleForm({ state, month, existing, showInCalendar = false, commi
       {calendar && <Field label="Día del mes"><Numeric name="day" min={1} max={31} step="1" value={existing?.day} required /></Field>}
       <Field label="Primer mes"><input type="month" name="start" required defaultValue={defaultStart} min={existing ? firstEditMonth : '1900-01'} max="2200-12" /></Field>
       <Field label="Último mes (opcional)"><input type="month" name="end" defaultValue={existing?.end} min="1900-01" max="2200-12" /></Field>
-      <FormActions error={error} busy={busy} onClose={onClose} onDelete={existing ? () => onDelete({ type: 'rule', rule: existing }) : undefined} />
+      <FormActions error={error} busy={busy} onClose={onClose} deleteLabel="Eliminar regla mensual"
+        onDelete={existing ? () => onDelete({ type: 'rule', rule: existing }) : undefined} />
     </form>
   </Dialog>
 }
 
-export function OccurrenceForm({ state, rule, month, occurrence, disabled, commit, onClose }: { state: Finance; rule: Rule; month: string; occurrence?: Occurrence; disabled?: boolean; commit: Commit; onClose: Close }) {
+export function OccurrenceForm({ state, rule, month, occurrence, disabled, commit, onClose, onDelete }: {
+  state: Finance; rule: Rule; month: string; occurrence?: Occurrence; disabled?: boolean; commit: Commit; onClose: Close; onDelete: Delete
+}) {
   const { error, busy, save } = useSave(commit, onClose)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const row: Occurrence = { rule: rule.id, month, amount: amount(data.get('amount')), skipped: data.get('skip') === 'on' }
+    const row: Occurrence = { ...occurrence, rule: rule.id, month, amount: amount(data.get('amount')), skipped: data.get('skip') === 'on' }
     void save({ ...state, occurrences: replace(state.occurrences, row, o => o.rule === row.rule && o.month === row.month) }, 'Proyección actualizada.')
   }
-  return <Dialog adjustable onClose={onClose} title="Editar proyección del mes"><form className="form-grid" onSubmit={submit}>
+  return <Dialog adjustable onClose={onClose} title="Editar partida del mes"><form className="form-grid" onSubmit={submit}>
     <Field label={`${rule.name} (${budgetCurrency(state, rule)})`} wide><Numeric name="amount" min={0.01} value={(occurrence?.amount ?? rule.amount) / 100} required /></Field>
-    <label className="check-row wide"><input type="checkbox" name="skip" defaultChecked={disabled ?? occurrence?.skipped} />Omitir solo este mes</label>
-    <FormActions error={error} busy={busy} onClose={onClose} />
+    {!occurrence?.movement && <label className="check-row wide"><input type="checkbox" name="skip" defaultChecked={disabled ?? occurrence?.skipped} />Omitir solo este mes</label>}
+    <FormActions error={error} busy={busy} onClose={onClose} deleteLabel="Eliminar partida del mes"
+      onDelete={() => onDelete({ type: 'occurrence', rule, month })} />
   </form></Dialog>
 }
 
@@ -858,6 +864,7 @@ export function DeleteDialog({ state, target, commit, onClose }: { state: Financ
   const removal = removeRecord(state, target)
   const blocked = removal.blocked || (target.type === 'movement' || target.type === 'account' ? validateBalances(removal.next) : '')
   const linked = !!removal.movements
+  const monthly = target.type === 'occurrence'
   return <Dialog title={`Eliminar · ${removal.name}`} onClose={onClose}>
     <div className="help-content">
       <p>{blocked || removal.impact}</p>
@@ -866,7 +873,10 @@ export function DeleteDialog({ state, target, commit, onClose }: { state: Financ
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="form-actions">
         <button type="button" className="button secondary" onClick={onClose}>{blocked ? 'Cerrar' : 'Cancelar'}</button>
-        {!blocked && <button type="button" className="button danger" disabled={busy || (linked && !confirmed)} onClick={() => void save(removal.next, 'Registro eliminado.')}><Trash2 size={15} />{busy ? 'Eliminando…' : 'Eliminar definitivamente'}</button>}
+        {!blocked && <button type="button" className="button danger" disabled={busy || (linked && !confirmed)}
+          onClick={() => void save(removal.next, monthly ? 'Partida eliminada del mes.' : 'Registro eliminado.')}>
+          <Trash2 size={15} />{busy ? 'Eliminando…' : monthly ? 'Eliminar partida del mes' : 'Eliminar definitivamente'}
+        </button>}
       </div>
     </div>
   </Dialog>

@@ -133,9 +133,9 @@ export function Budget({ state, currency, month, categoryId, setMonth, newRule, 
               : occurrence?.skipped ? <span className="badge"><Minus size={12} />Omitida</span>
                 : <span className={`badge ${rule.calendar && !future ? 'warning' : ''}`}>{rule.calendar && !future ? 'Pendiente' : 'Presupuestada'}</span>}</td>
             <td><div className="row-actions">
+              <button className="text-button" onClick={() => editItem(rule, occurrence)}>Editar mes</button>
               {confirmedEntry ? <button className="text-button" onClick={() => confirm(rule, occurrence)}>Editar real</button>
-                : <><button className="text-button" onClick={() => editItem(rule, occurrence)}>Editar mes</button>
-                  {rule.calendar && !future && !occurrence?.skipped && <button className="text-button" onClick={() => confirm(rule, occurrence)}>Confirmar</button>}</>}
+                : rule.calendar && !future && !occurrence?.skipped && <button className="text-button" onClick={() => confirm(rule, occurrence)}>Confirmar</button>}
             </div></td>
           </tr>
         })}</tbody></table></div> : <Empty text="Todavía no hay partidas fijas para este mes." />}

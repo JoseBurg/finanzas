@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { emptyFinance, ids } from '../src/model.ts'
 import { budgetRows } from '../src/finance.ts'
+import { removeRecord } from '../src/records.ts'
 import { calendarDays, calendarItems, calendarUrgency, cardPaymentsThrough, pendingAtCut } from '../src/schedule.ts'
 
 test('el calendario comienza en lunes y conserva el 29 de febrero', () => {
@@ -106,6 +107,25 @@ test('las metas y las reglas sin agenda cuentan en el presupuesto sin generar ve
   assert.equal(rows.find(row => row.id === 'expense-3')?.planned, 30000)
   assert.equal(rows.find(row => row.id === 'expense-8')?.planned, 120000)
   assert.equal(rows.find(row => row.id === 'expense-8')?.actual, 30000)
+})
+
+test('quitar una partida confirmada del mes conserva el movimiento y los meses siguientes', () => {
+  const state = emptyFinance()
+  const rule = { id: 'luz', kind: 'expense', name: 'Luz', start: '2026-12', day: 12, amount: 12000, category: 'expense-9', calendar: true } as const
+  state.rules = [rule]
+  state.journal = [{ id: 'paid', kind: 'expense', name: 'Luz pagada', date: '2026-12-10', amount: 11500, category: 'expense-9' }]
+  state.occurrences = [{ rule: rule.id, month: '2026-12', amount: 12500, movement: 'paid' }]
+
+  const { next } = removeRecord(state, { type: 'occurrence', rule, month: '2026-12' })
+  assert.deepEqual(next.journal, state.journal)
+  assert.deepEqual(next.rules, state.rules)
+  assert.equal(next.occurrences[0].movement, 'paid')
+  assert.equal(calendarItems(next, '2026-12', '2026-12-15').length, 0)
+  const december = budgetRows(next, '2026-12', 'DOP').find(row => row.id === 'expense-9')
+  assert.equal(december?.hasBudget, false)
+  assert.equal(december?.actual, 11500)
+  assert.equal(budgetRows(next, '2027-01', 'DOP').find(row => row.id === 'expense-9')?.planned, 12000)
+  assert.equal(calendarItems(next, '2027-01', '2026-12-15')[0]?.name, 'Luz')
 })
 
 test('el pendiente manual conserva el saldo total y descuenta pagos nuevos del mismo día', () => {
