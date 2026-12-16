@@ -331,7 +331,7 @@ export const budgetCurrency = (s: Finance, rule: Rule) => movementCurrency(s, ru
 export function budgetRows(s: Finance, month: string, currency: Currency) {
   const rate = rateFor(s, monthEnd(month))
   const planned = new Map<string, number>()
-  const actual = new Map<string, number>()
+  const actual = new Map<string, { movement: Movement; amount?: number; nativeAmount: number; nativeCurrency: Currency }[]>()
   for (const item of plannedItems(s, month)) {
     const { rule } = item
     if (!rule.category || item.occurrence?.skipped || rule.kind === 'card_payment') continue
@@ -344,15 +344,21 @@ export function budgetRows(s: Finance, month: string, currency: Currency) {
   }
   for (const entry of s.journal) {
     if (!entry.category || monthOf(entry.date) !== month || entry.kind === 'card_payment') continue
-    const value = entry.kind === 'loan_receipt' ? entry.interest ?? 0 : entry.amount
-    const native = movementCurrency(s, entry)
+    const nativeAmount = entry.kind === 'loan_receipt' ? entry.interest ?? 0 : entry.amount
+    const nativeCurrency = movementCurrency(s, entry)
     const entryRate = entry.fx ?? rateFor(s, entry.date)
-    if (native !== currency && !entryRate) continue
-    actual.set(entry.category, (actual.get(entry.category) ?? 0) + convert(value, native, currency, entryRate ?? 1))
+    const amount = nativeCurrency === currency || entryRate ? convert(nativeAmount, nativeCurrency, currency, entryRate ?? 1) : undefined
+    const movements = actual.get(entry.category) ?? []
+    movements.push({ movement: entry, amount, nativeAmount, nativeCurrency })
+    actual.set(entry.category, movements)
   }
-  return s.categories.filter(category => planned.has(category.id) || actual.has(category.id)).map(category => ({
-    ...category, planned: planned.get(category.id) ?? 0, actual: actual.get(category.id) ?? 0, hasBudget: planned.has(category.id),
-  }))
+  return s.categories.filter(category => planned.has(category.id) || actual.has(category.id)).map(category => {
+    const movements = actual.get(category.id) ?? []
+    return {
+      ...category, planned: planned.get(category.id) ?? 0, hasBudget: planned.has(category.id), movements,
+      actual: movements.reduce((sum, row) => sum + (row.amount ?? 0), 0),
+    }
+  })
 }
 
 export function validateMovement(s: Finance, m: Movement, now = today()) {

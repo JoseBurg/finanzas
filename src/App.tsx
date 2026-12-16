@@ -253,8 +253,7 @@ export function App() {
       </a>
       <button className="sidebar-profile" type="button" onClick={openProfile}>
         <span className="avatar" aria-hidden="true">{initials}</span>
-        <span><strong>{profile.fullName || (session ? 'Mi cuenta' : 'Mi espacio')}</strong><small>{session ? 'Cuenta personal' : 'Finanzas personales'}</small></span>
-        <ChevronRight size={15} aria-hidden="true" />
+        <strong>{profile.fullName || (session ? 'Mi cuenta' : 'Mi espacio')}</strong>
       </button>
       <nav className="navigation" aria-label="Navegación principal">
         <span className="nav-caption">GENERAL</span>
@@ -296,7 +295,7 @@ export function App() {
           {section === 'movimientos' && <Journal state={state} month={month} setMonth={setMonth} view={viewMovement} />}
           {section === 'cuentas' && (accountId ? <AccountHistory key={accountId} state={state} account={activeAccount} onView={viewMovement} />
             : <Accounts state={state} currency={currency} {...accountActions} />)}
-          {section === 'presupuesto' && <Budget state={state} currency={currency} month={month} setMonth={setMonth}
+          {section === 'presupuesto' && <Budget state={state} currency={currency} month={month} setMonth={setMonth} viewMovement={viewMovement}
             newRule={() => setModal({ type: 'rule' })} editRule={existing => setModal({ type: 'rule', existing })}
             editItem={(rule, occurrence) => setModal({ type: 'occurrence', rule, month, occurrence })}
             confirm={(rule, occurrence) => setModal({ type: 'move', config: { item: { rule, month, occurrence } } })}

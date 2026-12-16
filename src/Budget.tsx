@@ -1,7 +1,7 @@
-import { CalendarClock, Check, Edit3, Minus, PiggyBank, Target, Wallet } from 'lucide-react'
-import { useState } from 'react'
-import { budgetCurrency, budgetRows, dayLabel, money, monthLabel, monthOf, movementCurrency, plannedItems, today } from './finance'
-import type { CategoryKind, Currency, Finance, Occurrence, Rule } from './model'
+import { CalendarClock, Check, ChevronDown, Edit3, Minus, PiggyBank, Target, Wallet } from 'lucide-react'
+import { useId, useState } from 'react'
+import { budgetCurrency, budgetRows, dayLabel, money, monthLabel, monthOf, movementCurrency, numberText, plannedItems, today } from './finance'
+import type { CategoryKind, Currency, Finance, Movement, Occurrence, Rule } from './model'
 import { Add, Empty, Metric, PageHeading, Panel, PeriodPicker, Tabs } from './ui'
 
 export interface BudgetProps {
@@ -14,11 +14,30 @@ export interface BudgetProps {
   editItem: (rule: Rule, occurrence?: Occurrence) => void
   confirm: (rule: Rule, occurrence?: Occurrence) => void
   target: (kind: CategoryKind, category?: string) => void
+  viewMovement: (movement: Movement) => void
 }
-export function Budget({ state, currency, month, setMonth, newRule, editRule, editItem, confirm, target }: BudgetProps) {
+
+type BudgetRow = ReturnType<typeof budgetRows>[number]
+
+function categoryProgress(row: BudgetRow) {
+  if (!row.hasBudget) return { fill: 0, label: row.kind === 'expense' ? 'Sin límite' : 'Sin meta' }
+  if (!row.planned) return {
+    fill: row.actual > 0 ? 100 : 0,
+    label: row.actual > 0 && row.kind === 'expense' ? 'Límite excedido' : 'Meta en cero',
+  }
+  const used = row.actual / row.planned * 100
+  if (row.kind === 'income') return { fill: Math.min(100, used), label: `${numberText(used)} % alcanzado` }
+  if (used > 100) return { fill: 100, label: `${numberText(used - 100)} % de exceso` }
+  return { fill: 100 - used, label: `${numberText(100 - used)} % disponible` }
+}
+
+export function Budget({ state, currency, month, setMonth, newRule, editRule, editItem, confirm, target, viewMovement }: BudgetProps) {
   const [type, setType] = useState<CategoryKind>('expense')
+  const [expandedCategory, setExpandedCategory] = useState<string>()
+  const detailsId = useId()
   const rows = budgetRows(state, month, currency)
-  const matching = rows.filter(row => row.kind === type)
+  const matching = rows.filter(row => row.kind === type).sort((a, b) =>
+    b.planned - a.planned || Number(b.hasBudget) - Number(a.hasBudget) || a.name.localeCompare(b.name, 'es'))
   const planned = matching.reduce((sum, row) => sum + row.planned, 0)
   const actual = matching.reduce((sum, row) => sum + row.actual, 0)
   const items = plannedItems(state, month)
@@ -28,7 +47,7 @@ export function Budget({ state, currency, month, setMonth, newRule, editRule, ed
   const scheduled = items.some(item => item.rule.calendar)
   return <>
     <PageHeading title="Presupuesto mensual" subtitle="Compara tus metas por categoría con lo que registras cada mes."
-      actions={<PeriodPicker value={month} onChange={setMonth} />} />
+      actions={<PeriodPicker value={month} onChange={next => { setMonth(next); setExpandedCategory(undefined) }} />} />
     <div className="section-toolbar">
       <span className={`badge ${future ? 'warning' : 'green'}`}><CalendarClock size={14} />{future ? 'Proyección' : month === monthOf(today()) ? 'Mes actual' : 'Histórico'} · {monthLabel(month)}</span>
       <Add onClick={() => target(type)}>{type === 'expense' ? 'Nuevo límite' : 'Nueva meta'}</Add>
@@ -43,22 +62,46 @@ export function Budget({ state, currency, month, setMonth, newRule, editRule, ed
         color={type === 'expense' && hasBudget && remaining < 0 ? 'peach' : 'blue'} foot={hasBudget ? 'Total del mes' : 'Agrega una meta por categoría'} />
     </div>
     <Panel title="Presupuestado vs. real" subtitle="Los aportes a ahorro y las cuotas completas se muestran como asignaciones del presupuesto.">
-      <div className="budget-toolbar"><Tabs value={type} values={[[ 'expense', 'Gastos y asignaciones'], ['income', 'Ingresos']]} set={setType} />
-        <div className="chart-legend"><span><i className="legend-expense" />Presupuestado</span><span><i className="legend-income" />Real</span></div></div>
+      <div className="budget-toolbar"><Tabs value={type} values={[[ 'expense', 'Gastos y asignaciones'], ['income', 'Ingresos']]}
+        set={next => { setType(next); setExpandedCategory(undefined) }} /></div>
       {matching.length ? <div className="budget-rows">{matching.map(row => {
-        const max = Math.max(row.planned, row.actual, 1)
         const balance = row.planned - row.actual
-        return <div className="budget-row" key={row.id}>
-          <button className="plain-button budget-category" type="button" onClick={() => target(type, row.id)} title="Editar meta"><strong>{row.name}</strong><Edit3 size={14} /></button>
-          <div className="budget-bars" aria-label={`Presupuestado ${money(row.planned, currency, 2)}, real ${money(row.actual, currency, 2)}`}>
-            <div style={{ width: `${row.planned / max * 100}%` }} /><div className={type === 'expense' && row.hasBudget && balance < 0 ? 'over' : ''} style={{ width: `${row.actual / max * 100}%` }} />
-          </div>
-          <div className="budget-amounts">
-            <span>{row.hasBudget ? money(row.planned, currency, 2) : 'Sin meta'}</span>
-            <strong>{money(row.actual, currency, 2)}</strong>
-            {type === 'expense' && row.hasBudget && <small className={balance < 0 ? 'negative' : 'positive'}>
-              {balance < 0 ? 'Exceso' : 'Disponible'} · {money(Math.abs(balance), currency, 2)}
-            </small>}
+        const progress = categoryProgress(row)
+        const over = type === 'expense' && row.hasBudget && balance < 0
+        const expanded = expandedCategory === row.id
+        const id = `${detailsId}-${encodeURIComponent(row.id)}`
+        return <div className="budget-entry" key={row.id}>
+          <button className="budget-row" type="button" aria-label={row.name} aria-describedby={`${id}-progress ${id}-amounts`} aria-expanded={expanded} aria-controls={id}
+            onClick={() => setExpandedCategory(expanded ? undefined : row.id)}>
+            <span className="budget-category"><strong>{row.name}</strong><ChevronDown size={15} aria-hidden="true" /></span>
+            <span id={`${id}-progress`} className={`budget-progress${over ? ' over' : ''}`}>
+              <i style={{ width: `${progress.fill}%` }} aria-hidden="true" />
+              <strong>{progress.label}</strong>
+            </span>
+            <span id={`${id}-amounts`} className="budget-amounts">
+              {row.hasBudget && <span>Presupuesto {money(row.planned, currency, 2)}</span>}
+              <strong>Real {money(row.actual, currency, 2)}</strong>
+              {type === 'expense' && row.hasBudget && <small className={over ? 'negative' : 'positive'}>
+                {over ? 'Exceso' : 'Disponible'} · {money(Math.abs(balance), currency, 2)}
+              </small>}
+            </span>
+          </button>
+          <div id={id} className="budget-detail" hidden={!expanded}>
+            {expanded && <>
+              <div className="budget-detail-heading">
+                <h3>Movimientos</h3>
+                <button className="text-button" type="button" onClick={() => target(type, row.id)}
+                  aria-label={`Editar ${type === 'expense' ? 'límite' : 'meta'} de ${row.name}`} title="Editar presupuesto">{row.name}</button>
+              </div>
+              {row.movements.length ? <ul className="budget-movements">
+                {[...row.movements].sort((a, b) => b.movement.date.localeCompare(a.movement.date)).map(({ movement, amount, nativeAmount, nativeCurrency }) =>
+                  <li key={movement.id}><button type="button" className="budget-movement" onClick={() => viewMovement(movement)}>
+                    <span><strong>{movement.name}</strong><small>{dayLabel(movement.date)}</small></span>
+                    <span><strong>{amount === undefined ? money(nativeAmount, nativeCurrency, 2) : money(amount, currency, 2)}</strong>
+                      {amount === undefined && <small>Sin tasa para {currency}</small>}</span>
+                  </button></li>)}
+              </ul> : <Empty text="Esta categoría todavía no tiene movimientos en el mes." />}
+            </>}
           </div>
         </div>
       })}</div> : <Empty text="Aún no hay presupuesto ni movimientos en estas categorías." />}
